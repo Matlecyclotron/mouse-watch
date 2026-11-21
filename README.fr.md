@@ -25,6 +25,9 @@ Raspberry Pi + caméra          Serveur Debian                                  
 - **Passages** : photos et extraits vidéo classés par nuit, lecture,
   téléchargement, suppression, marquage (souris, autre animal, fausse
   alerte) et export des données d'activité pour LibreOffice ou en CSV.
+  Le bouton **Sélectionner** permet de cocher plusieurs passages (une nuit
+  entière, ou une plage avec Maj + clic) pour les marquer, les télécharger
+  en une archive ZIP ou les supprimer d'un coup, jusqu'à 500 à la fois.
 - **Réglages** (par caméra) : zones de détection tracées à main levée sur
   l'image en direct, zones d'exclusion, seuils, affichage du mouvement
   détecté, journal des dernières détections (retenues ou écartées, et
@@ -33,8 +36,8 @@ Raspberry Pi + caméra          Serveur Debian                                  
 ## Installation ou mise à jour (Debian 12 ou 13)
 
 ```bash
-curl -L -o mouse-watch-5.0.0.tar.gz https://github.com/<votre-compte>/mouse-watch/archive/refs/tags/v5.0.0.tar.gz
-tar xzf mouse-watch-5.0.0.tar.gz && cd mouse-watch-5.0.0
+curl -L -o mouse-watch-5.1.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v5.1.0.tar.gz
+tar xzf mouse-watch-5.1.0.tar.gz && cd mouse-watch-5.1.0
 sudo ./install.sh
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -44,8 +47,8 @@ Le téléchargement direct suppose un dépôt public. Pour un dépôt privé,
 passez par Git sur le serveur, après `gh auth login` :
 
 ```bash
-git clone https://github.com/<votre-compte>/mouse-watch.git
-cd mouse-watch && git checkout v5.0.0
+git clone https://github.com/Matlecyclotron/mouse-watch.git
+cd mouse-watch && git checkout v5.1.0
 ```
 
 Ouvrez ensuite `http://<adresse-du-serveur>:8080/`.

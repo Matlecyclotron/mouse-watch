@@ -1,5 +1,15 @@
 # Historique des versions
 
+## 5.1.0 — 2026-11-21
+
+- Réunit la 5.0.0 (données d'activité) et la 4.1.0 (actions groupées sur
+  les passages).
+- Marquage groupé : la barre de sélection permet de marquer d'un coup les
+  passages choisis comme souris, autre animal, fausse alerte ou non marqués.
+- Suppression groupée adaptée à la version 5 : les passages supprimés
+  restent comptés dans les données d'activité (sauf fausses alertes) et
+  sont ignorés par les actions groupées suivantes.
+
 ## 5.0.0 — 2026-11-13
 
 - Collecte des données d'activité : périodes d'observation de chaque caméra
@@ -15,6 +25,19 @@
   (Passages, Nuits, Notice) ou CSV ; copie quotidienne en CSV dans le dossier
   `statistiques/` du NAS ; adresse directe `/api/export.csv`.
 - Configuration : sections `site` (latitude, longitude) et `weather`.
+
+## 4.1.0 — 2026-11-15
+
+- Actions groupées dans la page Passages : bouton « Sélectionner », cases à
+  cocher sur les vignettes, sélection d'une nuit entière ou d'une plage
+  (Maj + clic), barre d'actions avec le nombre de passages choisis.
+- Téléchargement de la sélection en une archive ZIP (photos et vidéos, ou
+  photos seules), avec les fiches JSON et l'arborescence caméra/date du NAS ;
+  les fichiers illisibles sont listés dans l'archive.
+- Suppression groupée avec confirmation ; en cas d'échec (NAS injoignable),
+  les passages non supprimés restent sélectionnés.
+- Au plus 500 passages par action ; archives préparées conservées 30 minutes
+  dans `/var/lib/rtsp-web/downloads`.
 
 ## 4.0.1 — 2026-11-11
 
