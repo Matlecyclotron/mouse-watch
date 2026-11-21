@@ -41,8 +41,8 @@ Raspberry Pi + camera          Debian server                                   B
 ## Installing or upgrading (Debian 12 or 13)
 
 ```bash
-curl -L -o mouse-watch-5.1.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v5.1.0.tar.gz
-tar xzf mouse-watch-5.1.0.tar.gz && cd mouse-watch-5.1.0
+curl -L -o mouse-watch-5.2.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v5.2.0.tar.gz
+tar xzf mouse-watch-5.2.0.tar.gz && cd mouse-watch-5.2.0
 sudo ./install.sh
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -53,7 +53,7 @@ Git on the server, after `gh auth login`:
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v5.1.0
+cd mouse-watch && git checkout v5.2.0
 ```
 
 Then open `http://<server-address>:8080/`.
@@ -105,6 +105,7 @@ site:
 
 weather:
   enabled: true                          # hourly weather from Open-Meteo
+  model: best_match                      # or meteofrance_seamless, ecmwf_ifs025…
 
 cameras:
   - id: terrier
@@ -186,6 +187,12 @@ of passages, their times, and their context.
   rounded to a hundredth of a degree (about 1 km), are sent.
 - **Settings history**: changes to zones and thresholds are dated, since
   they change what gets detected.
+
+The *Données d'activité* (activity data) card on the *Réglages* page shows
+the site coordinates, those sent to Open-Meteo, the weather model
+(`weather.model` key: `best_match`, automatic selection, by default;
+`meteofrance_seamless` for Météo-France), the grid cell actually used by
+the model, and the date of the last update.
 
 The **Télécharger les données** (download data) button on the Passages page
 lets you choose the period, camera, passages to keep and format:

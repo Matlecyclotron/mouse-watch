@@ -145,6 +145,21 @@
             </dl>
             <p class="muted small" style="margin:0">Le dossier racine se règle avec la clé <code>storage.nas_dir</code> du fichier <code>{{ storage_info.config }}</code>.</p>
           </section>
+
+          <section class="card card-pad stack" style="gap:.6rem" aria-labelledby="act-title">
+            <h2 id="act-title">Données d'activité</h2>
+            <dl class="kv">
+              <dt>Coordonnées du terrain</dt><dd id="act-site">…</dd>
+              <dt>Transmises à la météo</dt><dd id="act-sent">…</dd>
+              <dt>Source météo</dt><dd id="act-source">…</dd>
+              <dt>Modèle météo</dt><dd id="act-model">…</dd>
+              <dt>Maille de calcul</dt><dd id="act-grid">…</dd>
+              <dt>Dernière mise à jour</dt><dd id="act-last">…</dd>
+              <dt>Données jusqu'à</dt><dd id="act-until">…</dd>
+            </dl>
+            <p class="small" style="margin:0;color:var(--offline)" id="act-error" hidden></p>
+            <p class="muted small" style="margin:0">Ces valeurs se règlent dans les sections <code>site</code> et <code>weather</code> du fichier <code>{{ storage_info.config }}</code>. La maille de calcul est le point où le modèle calcule la météo ; il peut se trouver à quelques kilomètres du terrain.</p>
+          </section>
         </div>
       </div>
     {% else %}

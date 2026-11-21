@@ -1,5 +1,17 @@
 # Historique des versions
 
+## 5.2.0 — 2026-11-21
+
+- Réglages : nouvelle carte « Données d'activité » qui rappelle les
+  coordonnées du terrain, les coordonnées arrondies transmises à
+  Open-Meteo, le modèle météo, la maille de calcul réellement utilisée
+  (position et altitude), la date et l'heure de la dernière mise à jour et
+  la dernière heure de données disponible, ainsi que l'erreur éventuelle.
+- Choix du modèle météo avec la clé `weather.model` de `config.yaml`
+  (`best_match` par défaut, ou par exemple `meteofrance_seamless`) ; un
+  changement de modèle entraîne une nouvelle récupération des 92 derniers
+  jours.
+
 ## 5.1.0 — 2026-11-21
 
 - Réunit la 5.0.0 (données d'activité) et la 4.1.0 (actions groupées sur

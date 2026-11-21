@@ -380,7 +380,41 @@
     $("#sto-state").textContent = NAS_TEXT[storage.state] || storage.state;
     $("#sto-pending").textContent = `${storage.pending} photo${storage.pending > 1 ? "s" : ""} sur le serveur`;
     $("#sto-last").textContent = storage.last_copy ? RW.fmtTime(storage.last_copy) : "—";
+    showActivity(e.detail.stats);
   });
+
+  /* ------------------------------------------------------------ données d'activité */
+  const MODELS = {
+    best_match: "Sélection automatique",
+    meteofrance_seamless: "Météo-France, AROME et ARPEGE",
+    ecmwf_ifs025: "ECMWF IFS",
+    icon_seamless: "DWD ICON",
+    gfs_seamless: "NOAA GFS",
+  };
+  const coord = (lat, lon, digits) => {
+    const f = v => Math.abs(v).toLocaleString("fr-FR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    return `${f(lat)}° ${lat >= 0 ? "N" : "S"}, ${f(lon)}° ${lon >= 0 ? "E" : "O"}`;
+  };
+  const dateTime = ts => {
+    const d = new Date(ts * 1000);
+    return `${d.toLocaleDateString("fr-FR")} à ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  };
+  function showActivity(st) {
+    if (!st) return;
+    const c = st.coordinates, w = st.weather;
+    $("#act-site").textContent = c ? coord(c.latitude, c.longitude, 4) : "Non renseignées : soleil, lune et météo non calculés";
+    $("#act-sent").textContent = !c ? "—" : !w.enabled ? "Aucune (météo désactivée)"
+      : `${coord(c.sent_latitude, c.sent_longitude, 2)} (arrondies à environ 1 km)`;
+    $("#act-source").textContent = w.enabled ? "Open-Meteo (données CC BY 4.0)" : "Désactivée";
+    $("#act-model").textContent = w.enabled ? (MODELS[w.model] ? `${MODELS[w.model]} · ${w.model}` : w.model) : "—";
+    $("#act-grid").textContent = w.grid && w.grid.latitude != null
+      ? coord(w.grid.latitude, w.grid.longitude, 2) + (w.grid.elevation != null ? ` · altitude ${Math.round(w.grid.elevation)} m` : "")
+      : "—";
+    $("#act-last").textContent = w.last ? dateTime(w.last) : (w.enabled ? "Pas encore récupérée" : "—");
+    $("#act-until").textContent = w.data_until ? dateTime(w.data_until) : "—";
+    $("#act-error").hidden = !w.error;
+    $("#act-error").textContent = w.error ? `Dernière tentative en échec : ${w.error}` : "";
+  }
 
   showSettings(settings);
   draw();

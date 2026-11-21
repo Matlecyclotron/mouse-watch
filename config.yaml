@@ -43,6 +43,11 @@ site:
 # doit avoir accès à Internet ; seules les coordonnées arrondies sont transmises.
 weather:
   enabled: true
+  # Modèle météo : best_match (sélection automatique, par défaut),
+  # meteofrance_seamless (Météo-France, AROME et ARPEGE), ecmwf_ifs025 (ECMWF),
+  # icon_seamless (DWD), gfs_seamless (NOAA). Un changement de modèle entraîne
+  # une nouvelle récupération des 92 derniers jours.
+  model: best_match
 
 # Valeurs de départ des seuils (bouton « Rétablir les valeurs par défaut »)
 detection_defaults:

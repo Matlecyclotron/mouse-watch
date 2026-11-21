@@ -41,7 +41,7 @@ from stats import Stats  # noqa: E402
 from settings import SettingsError, SettingsStore  # noqa: E402
 from storage import NasTimeout, Storage  # noqa: E402
 
-__version__ = "5.1.0"
+__version__ = "5.2.0"
 
 log = logging.getLogger("rtsp-web")
 ID_RE = re.compile(r"^[a-z0-9_-]{1,32}$")

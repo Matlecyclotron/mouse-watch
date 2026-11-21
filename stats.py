@@ -15,6 +15,7 @@ Tout est conservé dans la base SQLite du stockage (events.db).
 import datetime as dt
 import json
 import logging
+import re
 import threading
 import time
 import urllib.error
@@ -30,6 +31,7 @@ WEATHER_INTERVAL = 6 * 3600     # secondes entre deux récupérations météo
 WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
 WEATHER_VARS = ("temperature_2m", "relative_humidity_2m", "precipitation",
                 "cloud_cover", "wind_speed_10m")
+MODEL_RE = re.compile(r"^[a-z0-9_]{1,40}$")
 EXPORT_HOUR = 7                 # heure locale de la copie quotidienne sur le NAS
 MIN_OBSERVATION_H = 0.25        # en dessous, pas de taux horaire
 
@@ -127,6 +129,12 @@ class Stats(threading.Thread):
         self.lat, self.lon = site.get("latitude"), site.get("longitude")
         self.has_site = isinstance(self.lat, (int, float)) and isinstance(self.lon, (int, float))
         self.weather_enabled = bool((weather or {}).get("enabled", True)) and self.has_site
+        # Modèle météo d'Open-Meteo : « best_match » (sélection automatique) par défaut
+        self.weather_model = str((weather or {}).get("model") or "best_match")
+        if not MODEL_RE.match(self.weather_model):
+            log.warning("modèle météo « %s » invalide : sélection automatique utilisée",
+                        self.weather_model)
+            self.weather_model = "best_match"
         self.weather_error = ""
         self._open = {}                       # caméra -> ligne d'observation en cours
         self._snapshots = {cid: settings.get(cid) for cid in detectors}
@@ -195,13 +203,23 @@ class Stats(threading.Thread):
         return any(keys & set(json.loads(r[0])) for r in rows)
 
     # ------------------------------------------------------------------ météo
+    def sent_coordinates(self):
+        """Coordonnées transmises à Open-Meteo : arrondies au centième (≈ 1 km)."""
+        return round(self.lat, 2), round(self.lon, 2)
+
     def fetch_weather(self):
-        """Récupère la météo horaire récente (3 jours, ou 92 la première fois)."""
-        past = 3 if self._meta("weather_backfill") else 92
+        """Récupère la météo horaire récente (3 jours, ou 92 la première fois).
+
+        Après un changement de modèle, les 92 jours sont récupérés à nouveau
+        pour que la série reste homogène."""
+        same_model = self._meta("weather_model", "best_match") == self.weather_model
+        past = 3 if self._meta("weather_backfill") and same_model else 92
+        lat, lon = self.sent_coordinates()
         query = urllib.parse.urlencode({
             # Coordonnées arrondies au centième de degré (environ 1 km) :
             # suffisant pour la météo, sans transmettre l'emplacement exact.
-            "latitude": round(self.lat, 2), "longitude": round(self.lon, 2),
+            "latitude": lat, "longitude": lon,
+            "models": self.weather_model,
             "hourly": ",".join(WEATHER_VARS),
             "past_days": past, "forecast_days": 1,
             "timeformat": "unixtime", "timezone": "GMT",
@@ -212,16 +230,30 @@ class Stats(threading.Thread):
             data = json.load(resp)
         self.store_weather(data)
         self._set_meta("weather_backfill", 1)
+        self._set_meta("weather_model", self.weather_model)
         self._set_meta("weather_last", time.time())
+        # Maille de calcul réellement utilisée par Open-Meteo (centre et altitude)
+        self._set_meta("weather_grid", json.dumps({
+            "latitude": data.get("latitude"), "longitude": data.get("longitude"),
+            "elevation": data.get("elevation")}))
 
     def store_weather(self, data: dict) -> int:
         hourly = data["hourly"]
         now = time.time()
+
+        def column(name):
+            # Avec plusieurs modèles, Open-Meteo suffixe les variables du nom du modèle
+            if name in hourly:
+                return hourly[name]
+            for key, values in hourly.items():
+                if key.startswith(name + "_"):
+                    return values
+            return [None] * len(hourly["time"])
         count = 0
         for i, hour in enumerate(hourly["time"]):
             if hour > now:                     # prévisions : non conservées
                 continue
-            values = [hourly[name][i] for name in WEATHER_VARS]
+            values = [column(name)[i] for name in WEATHER_VARS]
             if all(v is None for v in values):
                 continue
             temp, humidity, precip, cloud, wind = values
@@ -351,10 +383,21 @@ class Stats(threading.Thread):
     # ------------------------------------------------------------------- état
     def status(self) -> dict:
         last = self._meta("weather_last")
+        grid = self._meta("weather_grid")
+        until = self.storage._sql("SELECT MAX(hour) FROM weather", fetch=True)[0][0]
+        coords = None
+        if self.has_site:
+            sent = self.sent_coordinates()
+            coords = {"latitude": self.lat, "longitude": self.lon,
+                      "sent_latitude": sent[0], "sent_longitude": sent[1]}
         return {
             "site": self.has_site,
+            "coordinates": coords,
             "weather": {"enabled": self.weather_enabled,
+                        "model": self.weather_model,
                         "last": float(last) if last else None,
+                        "data_until": until,
+                        "grid": json.loads(grid) if grid else None,
                         "error": self.weather_error},
             "nas_export": self._meta("nas_export_day"),
         }
