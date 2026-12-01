@@ -1,0 +1,314 @@
+# rtsp-web — Feuille de route des évolutions
+
+
+## Point de départ
+
+Les versions 3 à 5.2 sont codées ; les versions 3 et 4 sont publiées sur GitHub (dépôt mouse-watch). La souris ayant quitté son terrier, l'outil s'ouvre à toute la faune sauvage : la version 6 (faune sauvage et tri automatique par MegaDetector) est codée et en test sur la branche faune. L'identification des espèces (SpeciesNet, version 6.1) et la page Statistiques (version 7) suivront.
+
+La version actuelle repose sur deux briques installées sur le serveur Debian :
+
+- **MediaMTX** récupère le flux du Raspberry Pi en RTSP et le rediffuse aux navigateurs en WebRTC (moins d'une seconde de décalage), avec un repli en HLS.
+- **rtsp-web** (Python, Flask, OpenCV) déclare les caméras auprès de MediaMTX, détecte les passages et en enregistre une photo et un extrait vidéo sur le NAS, et sert l'interface : direct, passages, réglages.
+
+La caméra est une Raspberry Pi Camera Module 2 NoIR. D'abord placée à 20 cm de l'entrée d'un terrier de souris, elle est désormais orientée vers le sol et filme surtout des oiseaux. Aucun achat de caméra n'est prévu pour l'instant.
+
+## Version 3 (livrée) : détection de mouvement et photo
+
+À chaque passage dans la zone de l'entrée, une photo en pleine résolution est enregistrée sur le NAS.
+
+**Analyse du flux.** Un module Python avec OpenCV (paquet Debian `python3-opencv`) lit le flux réémis localement par MediaMTX. Il analyse une image réduite (320 × 180) à 15 images par seconde au moins, pour ne pas manquer une souris rapide. La détection compare chaque image à un modèle de l'arrière-plan qui s'adapte lentement (soustraction de fond).
+
+**Filtres contre les fausses alertes :**
+
+- Zones de détection tracées à main levée dans l'interface, au ras du sol autour de l'entrée, avec d'éventuelles zones d'exclusion (voir Tracé des zones).
+- Taille minimale de 3 à 4 % de l'image, la souris en occupant environ 10 %.
+- Persistance : le mouvement doit durer quelques images et toucher le sol, ce qui écarte les insectes proches de l'objectif.
+- Rejet des changements globaux (allumage de l'éclairage, variation d'exposition).
+- Délai de carence entre deux événements, pour qu'un aller-retour donne une seule photo.
+- Adaptation lente de l'arrière-plan, pour qu'une souris immobile ne soit pas absorbée dans le décor.
+
+**Tracé des zones.** Le contour se dessine à main levée, au doigt ou à la souris, sur l'image en direct ; la forme se ferme au relâchement. Le zoom reste disponible pendant le tracé pour suivre précisément le bord du terrier.
+
+- **Plusieurs zones** à surveiller sont possibles, par exemple pour deux entrées.
+- **Zones d'exclusion**, tracées de la même façon dans une autre couleur, pour retirer de l'analyse un élément mobile (touffe d'herbe) sans redessiner le reste.
+- **Retouche** : après le tracé, chaque sommet peut être déplacé ; boutons « Annuler le dernier tracé » et « Tout effacer ».
+
+En arrière-plan, le tracé (plusieurs centaines de points) est simplifié en une forme de 20 à 60 sommets (algorithme de Ramer-Douglas-Peucker). Les coordonnées sont enregistrées en proportion de l'image (0 à 1) dans `settings.json`, pour rester valables si la résolution change. Le serveur convertit les zones en masque avec OpenCV (`cv2.fillPoly`) : zones à surveiller moins zones d'exclusion.
+
+**Photo retenue.** L'application garde l'image où la zone en mouvement est la plus grande, en pleine résolution, au format JPEG. Une fiche JSON l'accompagne : date, heure, durée du passage, taille détectée.
+
+**Activation depuis l'interface.** Chaque caméra a un sélecteur à trois positions :
+
+- **Arrêtée** : aucune analyse. Le serveur cesse de décoder le flux pour la détection ; le direct reste disponible.
+- **Observation** : l'application détecte et affiche les passages sans enregistrer. Position utilisée pour régler les seuils lors d'une première nuit.
+- **Enregistrement** : détection et photos sur le NAS.
+
+Une version compacte du sélecteur figure dans la barre de chaque vignette, la version complète sur la page de réglages. Un repère permanent sur la vignette signale la position, par exemple un point rouge en enregistrement. La position est conservée après un redémarrage ; chaque changement est noté dans le journal du service, avec l'heure.
+
+**Stockage sur le NAS.** Le partage est monté par autofs ; chemin retenu sur le serveur : `/mnt/nas/cameras`. Les fichiers sont rangés par caméra puis par date : `terrier/2026-11-12/02-14-37.jpg`. Chaque photo est d'abord écrite sur le disque local, puis copiée sur le NAS dès qu'il répond : un NAS injoignable ne bloque ni ne perd rien. Le service systemd est adapté pour autoriser l'écriture dans ce dossier.
+
+**Interface.** Une page « Passages » liste les photos par nuit, avec agrandissement et suppression. La page de réglages permet de tracer la zone, d'ajuster les seuils et de choisir la position du sélecteur.
+
+## Organisation de la configuration (version 3)
+
+Les réglages d'installation restent dans le fichier YAML ; les réglages de détection passent dans l'interface.
+
+**Fichier YAML (`/etc/rtsp-web/config.yaml`) : l'installation.** Il contient le chemin du NAS, le dossier tampon local, la durée de conservation, la liste des caméras et les ports. Ces réglages changent rarement et touchent au système : ils s'éditent à la main, puis le service redémarre. L'interface n'ayant pas d'authentification, les laisser hors de l'interface évite qu'un poste du réseau modifie le chemin d'écriture.
+
+```yaml
+storage:
+  nas_dir: /mnt/nas/cameras              # partage monté par autofs
+  local_dir: /var/lib/rtsp-web/pending   # tampon si le NAS ne répond pas
+  keep_days: 0                           # 0 = jamais d'effacement automatique
+
+cameras:
+  - id: jardin
+    name: "Jardin"
+    url: "rtsp://192.168.1.30:8554/cam"
+    detection: true                      # autorise la détection (position choisie dans l'interface)
+```
+
+**Interface : les réglages de détection.** Zone autour du terrier, taille minimale, sensibilité, persistance, délai entre deux passages et position du sélecteur (arrêtée, observation, enregistrement). Ils prennent effet immédiatement, sans redémarrage. L'application les enregistre dans `/var/lib/rtsp-web/settings.json`, fichier non destiné à l'édition manuelle. Le YAML peut fournir des valeurs de départ ; un bouton rétablit ces valeurs par défaut.
+
+**Droits d'écriture du service.** Le service systemd utilise `ProtectSystem=full`, qui laisse `/mnt` accessible en écriture pour le partage monté par autofs ; les droits de l'utilisateur `rtsp-web` limitent ce qu'il peut écrire. Un changement de chemin du NAS demande seulement de redémarrer le service.
+
+**État du stockage dans l'interface.** Au démarrage puis régulièrement, l'application vérifie qu'elle peut écrire sur le NAS et affiche son état : disponible, injoignable (photos conservées en local en attendant) ou écriture refusée (problème de droits).
+
+## Version 4 (livrée) : module d'enregistrement vidéo
+
+Chaque passage enregistré produit, en plus de la photo, un extrait vidéo couvrant 2 secondes avant le début du passage et 2 secondes après sa fin.
+
+**Principe : un tampon continu.** La détection réagit toujours après le début du passage : pour remonter de 2 secondes, la vidéo doit déjà être enregistrée. MediaMTX enregistre donc le flux en continu sur le disque local du serveur et efface automatiquement ce qui dépasse une durée choisie. À chaque passage, l'application découpe la bonne portion de ce tampon.
+
+```
+caméra ─► MediaMTX ─► tampon continu (disque local, 30 min glissantes)
+                          │
+détection : passage de 02:14:37 à 02:14:39
+                          │
+                          └─► extrait 02:14:35 → 02:14:41 (MP4, sans réencodage)
+                                  ─► dossier local ─► NAS, à côté de la photo
+```
+
+**Côté MediaMTX :**
+
+- Enregistrement activé caméra par caméra, par l'API locale, au moment où l'application déclare la caméra (`mediamtx.py`) : format fMP4 en fichiers de quelques secondes, effacement après 30 minutes (réglable).
+- Tampon dans `/var/lib/mediamtx/recordings`, dossier d'état du service `mediamtx` : c'est le seul endroit où ce service verrouillé peut écrire.
+- Service de relecture (« playback ») activé dans `mediamtx.yml`, à l'écoute de 127.0.0.1 uniquement. Il fournit un extrait à partir d'une heure de début et d'une durée, sans réencodage.
+
+**Côté rtsp-web : nouveau module `recording.py`.**
+
+- À la fin d'un passage en position Enregistrement, la détection crée la photo comme aujourd'hui, puis confie l'extrait au module vidéo.
+- Le module attend quelques secondes que MediaMTX ait écrit la fin du passage et la marge, puis demande l'extrait au service de relecture.
+- Il vérifie la durée obtenue et retente quelques fois si la fin n'est pas encore disponible.
+- L'extrait porte le nom de la photo (`02-14-37.mp4`) et suit le même chemin : écrit en local, puis copié sur le NAS par le module de stockage.
+- Un extrait en échec n'empêche jamais la photo : le passage est simplement marqué « vidéo indisponible ».
+- L'index SQLite reçoit une colonne pour l'extrait (fichier et état), ajoutée automatiquement lors de la mise à jour.
+
+**Interface :**
+
+- **Passages** : repère « vidéo » sur les vignettes ; la visionneuse lit l'extrait, permet de revenir à la photo et de télécharger l'un ou l'autre.
+- **Réglages** : case « Enregistrer aussi un extrait vidéo » pour chaque caméra, et marges avant et après (2 s par défaut, jusqu'à 10 s), prises en compte immédiatement.
+- **Stockage** : état de l'enregistrement continu (actif ou non, espace occupé par le tampon).
+
+**Configuration.** Une seule clé nouvelle dans `config.yaml`, la durée du tampon :
+
+```yaml
+video:
+  buffer_minutes: 30    # tampon continu sur le disque local du serveur
+```
+
+L'activation par caméra et les marges se règlent dans l'interface et sont conservées dans `settings.json`.
+
+**Capacités et limites :**
+
+- Espace : 1 à 2 Go par heure en 1080p, soit 0,5 à 1 Go pour un tampon de 30 minutes sur le serveur. Chaque extrait pèse 1 à 3 Mo sur le NAS.
+- Écriture continue sur le disque du serveur : sans conséquence pour un disque dur ou un SSD récent.
+- Sans réencodage, un extrait commence sur une image clé : il peut démarrer jusqu'à une ou deux secondes plus tôt que demandé, selon le réglage de la caméra.
+- Pas d'extrait en position Observation, ni pour un passage ignoré par le délai entre deux passages.
+- Pas de son : la Camera Module 2 n'en transmet pas.
+
+**Tests prévus.** Même méthode que pour la version 3 : caméra simulée traversée par un objet, vérification que l'extrait couvre bien 2 s avant et après le passage, NAS débranché, redémarrage de MediaMTX pendant un passage. Le format exact des requêtes du service de relecture sera vérifié sur la version de MediaMTX installée (v1.21.3).
+
+## Version 4.1 (codée) : actions groupées sur les passages
+
+Mise à jour de la branche principale, indépendante de la version 5.
+
+- **Sélection** : bouton « Sélectionner » dans la page Passages, cases à cocher sur les vignettes, case « Toute la nuit » par groupe, plage avec Maj + clic, touche Échap pour sortir.
+- **Barre d'actions** fixée en bas de page : nombre de passages choisis (dont avec vidéo), tout sélectionner ou désélectionner, télécharger, supprimer.
+- **Téléchargement** : une archive ZIP préparée sur le serveur (photos et vidéos, ou photos seules), avec les fiches JSON et l'arborescence caméra/date du NAS. Archive conservée 30 minutes dans `/var/lib/rtsp-web/downloads` ; les fichiers illisibles (NAS injoignable) sont listés dans l'archive.
+- **Suppression** groupée avec confirmation ; si le NAS ne répond pas, les passages non supprimés restent sélectionnés.
+- Au plus 500 passages par action.
+
+Reporté dans la version 5.1, avec un marquage groupé en plus.
+
+## Version 5 (codée, en test sur une branche) : collecte des données d'activité
+
+Objectif : enregistrer dès que possible des données fiables et comparables dans le temps, avant même de les présenter en graphiques. Plus la collecte commence tôt, plus les séries seront longues.
+
+**Périodes d'observation.** Le serveur note les intervalles pendant lesquels chaque caméra était en position Enregistrement, en ligne, avec une analyse active. Sans cela, une nuit sans passage ne se distingue pas d'une nuit sans surveillance. Ces périodes permettent de calculer un taux : passages par heure d'observation.
+
+**Marquage des passages.** Dans la page Passages, chaque passage peut être marqué « souris », « autre animal » ou « fausse alerte ». Les statistiques retiennent au choix les passages confirmés ou tous ceux qui ne sont pas écartés. Supprimer une photo conserve la ligne de l'index, marquée « supprimée », pour ne pas fausser les comptes.
+
+**Historique des réglages.** Chaque changement de zone ou de seuil est daté : il modifie ce qui est détecté, donc les comparaisons dans le temps.
+
+**Données astronomiques, calculées localement.** À partir des coordonnées du terrain et sans service extérieur ni bibliothèque supplémentaire (module `astro.py`) : heures de coucher et de lever du soleil, crépuscules, phase et présence de la lune. Chaque passage est aussi situé en « heures après le coucher du soleil », mesure insensible à l'allongement des nuits et au changement d'heure.
+
+**Météo, depuis Open-Meteo.** Une fois par jour, le serveur récupère les valeurs horaires de la veille pour les coordonnées du terrain : température, précipitations, couverture nuageuse, vent, humidité.
+
+- Service gratuit pour un usage non commercial, sans clé d'accès ; données sous licence CC BY 4.0, avec mention de la source.
+- Données de modèles météorologiques, pas de mesures sur place : une averse très locale peut leur échapper. L'historique ancien repose sur la réanalyse ERA5, à environ 30 km de résolution.
+- Alternative plus fidèle si une station est proche : les observations des stations Météo-France, en accès libre, mais plus lourdes à exploiter.
+
+**Stockage.** La base SQLite de l'application réunit passages, périodes d'observation, météo horaire et éphémérides.
+
+**Export des données.** Un bouton « Télécharger les données », dans la page Passages puis dans la page Statistiques, ouvre un panneau de choix :
+
+- **période** : dernière semaine, dernier mois, tout, ou dates libres ;
+- **caméra** : une seule ou toutes ;
+- **passages retenus** : seulement ceux marqués « souris », ou tous ceux qui ne sont pas écartés comme fausse alerte ;
+- **format** : « Tableur (LibreOffice) » par défaut, ou « CSV ».
+
+**Contenu.** Deux tableaux prêts à l'emploi, plutôt que des données brutes à recouper :
+
+- **Passages** : une ligne par passage, enrichie de son contexte (date, heure, durée, taille, marquage, heures depuis le coucher du soleil, phase de la lune, température, pluie et nuages à cette heure-là).
+- **Nuits** : une ligne par nuit, y compris les nuits sans passage (durée d'observation, nombre de passages, taux par heure, premier et dernier passage, coucher et lever du soleil, météo résumée). C'est la base des comparaisons dans le temps.
+
+**Format tableur (ODS), pour LibreOffice.** Un seul fichier avec trois feuilles : « Passages », « Nuits » et « Notice », qui décrit chaque colonne. Les cellules sont typées (dates, heures, nombres) : tri, filtres, tableaux croisés et graphiques fonctionnent dès l'ouverture, sans fenêtre d'import. Largeur des colonnes ajustée, ligne d'en-tête figée. Généré en Python avec une bibliothèque des dépôts Debian ; un export XLSX pour Excel pourrait s'ajouter facilement.
+
+**Format CSV, pour l'archive et les scripts.** Un fichier ZIP réunit les deux tableaux en CSV et la notice. Fichiers texte en UTF-8, virgule comme séparateur et point décimal, lisibles par tout logiciel (Python, R).
+
+- **Copie quotidienne sur le NAS** : chaque matin, les CSV complets sont écrits dans un dossier `statistiques/` du partage. Les données restent accessibles et sauvegardées sans ouvrir l'interface, même en cas de panne du serveur.
+- **Adresse de téléchargement directe** pour les scripts, du type `/api/export.csv?depuis=2026-11-01`, avec les mêmes choix que le panneau.
+
+**Configuration.** Nouvelles clés dans `config.yaml` :
+
+```yaml
+site:
+  latitude: 47.50      # coordonnées du terrain (exemple)
+  longitude: -2.00
+weather:
+  enabled: true        # récupération quotidienne depuis Open-Meteo
+```
+
+## Version 5.1 (codée, en test sur la branche version-5) : fusion des versions 4.1 et 5
+
+La branche version-5 reçoit les actions groupées de la 4.1, adaptées aux données d'activité :
+
+- **Suppression groupée** : les passages supprimés restent comptés dans les données (sauf fausses alertes) et sont ignorés par les actions groupées suivantes.
+- **Marquage groupé** (nouveau) : un menu « Marquer comme » dans la barre de sélection marque d'un coup les passages choisis (souris, autre animal, fausse alerte, non marqué). Utile pour écarter en une fois une nuit de fausses alertes.
+- **Téléchargement groupé** en archive ZIP, inchangé.
+
+La publication se fait par une fusion Git de main dans version-5 ; les sept fichiers en conflit sont remplacés par leur version fusionnée.
+
+## Version 5.2 (codée) : rappel des paramètres météo dans les Réglages
+
+Une carte « Données d'activité » dans la page Réglages rappelle :
+
+- les coordonnées du terrain déclarées dans `config.yaml`, et les coordonnées arrondies (environ 1 km) transmises à Open-Meteo ;
+- la source et le modèle météo ; le modèle se choisit avec la nouvelle clé `weather.model` (`best_match`, sélection automatique, par défaut ; `meteofrance_seamless` pour Météo-France). Un changement de modèle entraîne une nouvelle récupération des 92 derniers jours ;
+- la maille de calcul réellement utilisée par le modèle (position et altitude), renvoyée par Open-Meteo ;
+- la date et l'heure de la dernière mise à jour, la dernière heure de données disponible et, le cas échéant, l'erreur de la dernière tentative.
+
+## Version 6 (codée, en test sur la branche faune) : faune sauvage et tri automatique
+
+L'outil passe d'un terrier de souris à toute la faune sauvage, et MegaDetector écarte les fausses alertes sans intervention.
+
+**Tri automatique par MegaDetector.** Chaque passage retenu par la détection de mouvement est analysé sur trois images par [MegaDetector](https://github.com/agentmorris/MegaDetector) (version MDv1000, licence MIT), qui indique s'il voit un animal, une personne ou un véhicule. Il ne reconnaît pas l'espèce.
+
+- Rien vu : le passage est classé « fausse alerte (auto) » et masqué ; il reste sur le NAS. Personne ou véhicule : même traitement par défaut. Chaque cas est réglable : masquer, supprimer ou garder.
+- Animal : la photo retenue devient l'image où l'animal est le mieux vu, et la visionneuse dessine son cadre.
+- Un marquage fait par l'utilisateur n'est jamais modifié ; la copie vers le NAS attend la fin de l'analyse.
+- Deux modèles : redwood (le plus précis, environ 4 s par image en test) et cedar (environ 0,7 s). Environ 2,5 Go de mémoire vive.
+
+**Architecture.** Le modèle tourne dans un processus séparé, à priorité basse (ai\_worker.py), avec son propre environnement Python (/opt/rtsp-web/venv-ai : PyTorch version processeur et bibliothèque megadetector). L'application principale reste sur les paquets Debian et fonctionne comme en version 5 sans ce module (install.sh --sans-ia).
+
+**Généralisation.**
+
+- Marquage par espèce : liste de départ des oiseaux et mammifères des jardins, complétée depuis l'interface ; touches 1 à 6 pour les espèces les plus marquées, X pour fausse alerte, 0 pour non marqué. Les marquages « souris » et « autre animal » sont repris.
+- Période étudiée (activity.period) : day par défaut (passages regroupés par jour, situés par rapport au lever et au coucher du soleil), night pour les animaux nocturnes.
+- Exports : espèce, auteur du marquage et verdict du détecteur par passage ; feuille Jours (ou Nuits) avec le nombre de passages par espèce ; filtre par espèce.
+- Seuils de départ adaptés aux oiseaux : taille minimale 2 %, persistance 2, délai 20 s.
+
+Version 6.1.0 (codée) : modifications de l'interface
+
+Prévoir un mode sombre systématique
+
+Modifier l'interface des réglages : créer des sous-onglets pour chacune des catégories de modifications (par ex. : seuils, tri automatique, stockage, etc.)
+
+Ajouter un sous-onglet "mode d'emploi" avec un rappel du fonctionnement de chaque fonction des paramètres possibles.
+
+## Version 6.2 (prévue) : identification des espèces par SpeciesNet
+
+Si le tri par MegaDetector donne satisfaction, [SpeciesNet](https://github.com/google/cameratrapai) (Google, plus de 2 000 espèces, filtrage géographique pour la France) proposera l'espèce de chaque animal détecté.
+
+- Même processus séparé que MegaDetector, qui fournit déjà le cadre de l'animal.
+- L'espèce proposée est marquée « auto » avec sa confiance ; l'utilisateur confirme ou corrige, et son marquage prime toujours.
+- Limite : la caméra NoIR fausse les couleurs, ce qui gênera la reconnaissance des oiseaux ; les résultats seront à vérifier sur les premières semaines.
+
+## Version 7 : page Statistiques
+
+Une fois quelques semaines de données réunies, une page de l'interface présente :
+
+- le nombre de passages par jour (ou par nuit) et par espèce, rapporté aux heures d'observation, avec une moyenne glissante sur sept jours pour la tendance ;
+- un actogramme, graphique classique de l'étude des rythmes animaux : une ligne par jour, un point par passage selon son heure, avec les courbes du lever et du coucher du soleil, filtrable par espèce ;
+- l'heure du premier et du dernier passage de chaque jour, rapportée au lever et au coucher du soleil ;
+- des comparaisons simples : jours avec ou sans pluie, activité selon la température, la couverture nuageuse et, pour les espèces nocturnes, l'éclairement de la lune.
+
+Les passages rapprochés peuvent être regroupés en « événements indépendants », avec un délai réglable, comme dans les études par piège photographique. Les graphiques sont dessinés dans le navigateur avec une bibliothèque copiée sur le serveur, sans accès Internet.
+
+**Précautions d'interprétation.** Un passage mesure une activité, pas un nombre d'animaux : le même animal peut passer plusieurs fois, et l'entrée ne se distingue pas de la sortie. Quelques semaines ne suffisent pas à dégager une tendance. Les facteurs sont aussi liés entre eux (à l'automne, les nuits s'allongent pendant que la température baisse) : une corrélation ne désigne pas une cause.
+
+## Évolutions envisagées plus tard
+
+Ces idées ne sont pas planifiées ; l'architecture actuelle permet de les ajouter sans la refaire.
+
+**Historique daté des sites.** Aujourd'hui, changer les coordonnées dans `config.yaml` modifie rétroactivement le soleil et la lune de tous les passages (calculés à l'export) et la météo des trois derniers jours seulement, ce qui mélange deux lieux dans la série. Sans conséquence pour une simple correction de précision, c'est faux pour un vrai déplacement de la caméra. Mise en œuvre envisagée : une table des sites avec leur date de début ; chaque passage calculé avec le site en vigueur à sa date ; la météo enregistrée avec son lieu ; un changement de site déclenchant la récupération de la météo du nouveau lieu sans toucher aux heures de l'ancien ; l'historique affiché dans la carte « Données d'activité » des Réglages. D'ici là, exporter les données avant de déplacer la caméra.
+
+**Commande de l'éclairage infrarouge.** Le Raspberry Pi allume et éteint le projecteur par un petit relais ou un transistor sur une broche GPIO, selon l'heure du coucher et du lever du soleil. L'application sait alors exactement quand la lumière change et suspend la détection quelques secondes, ce qui évite les fausses alertes des cellules crépusculaires qui clignotent au seuil.
+
+**Plage horaire automatique.**&#32;
+
+Le sélecteur passe seul en enregistrement du coucher au lever du soleil, heures calculées pour la position du terrain, puis revient à la position précédente. Les souris étant surtout actives la nuit, cela évite d'y penser chaque soir.
+
+**Notifications.** À chaque passage, un message avec la photo est envoyé sur le téléphone, par exemple via ntfy (service open source, auto-hébergeable sur le serveur) ou par e-mail. Un réglage limiterait le nombre de messages par nuit.
+
+**Plusieurs caméras.** Déjà prévu : une entrée de plus dans `config.yaml`. La détection et les réglages (zone, seuils) seront propres à chaque caméra.
+
+**Capture côté serveur.** Aujourd'hui, la capture se fait dans le navigateur. Un bouton pourrait aussi demander au serveur une photo en pleine résolution, rangée directement sur le NAS avec les passages.
+
+**Comptes et accès à distance.** Authentification dans l'interface, puis accès hors du réseau local par un reverse proxy (Caddy ou nginx) en HTTPS, ou plus simplement par un VPN comme WireGuard.
+
+**Caméras motorisées (PTZ).** Pilotage orientation et zoom depuis l'interface par le protocole ONVIF, pour d'éventuelles caméras du commerce.
+
+**Caméras en H.265.** Les navigateurs le lisent mal en WebRTC. MediaMTX peut lancer FFmpeg pour réencoder ces flux en H.264, au prix d'environ un cœur de processeur par flux 1080p.
+
+## Prérequis matériels et réglages
+
+La qualité de la détection dépend autant de l'installation que du logiciel ; ces points sont à traiter avant la version 3.
+
+- [ ] **Mise au point de la caméra.** La Camera Module 2 NoIR est réglée en usine pour les distances supérieures à un mètre environ : à 20 cm, l'image est floue. Tourner l'objectif dans le sens inverse des aiguilles d'une montre, avec la clé fournie ou une pince fine, en vérifiant la netteté dans l'interface (zoom au maximum sur l'entrée).
+- [ ] **Éclairage infrarouge.** Un petit projecteur à 850 nm, grand angle et sans point chaud (par exemple Tendelux AI4), décalé de quelques dizaines de centimètres de la caméra pour limiter les reflets des insectes. À cette distance, l'éloigner ou l'orienter de biais s'il surexpose l'image.
+- [ ] **Temps de pose nocturne.** Limiter le temps de pose dans la configuration MediaMTX du Raspberry Pi pour éviter le flou de mouvement. Compromis à ajuster sur place : image plus sombre, mais nette.
+- [ ] **Fixation.** Caméra et éclairage solidement fixés : la moindre vibration due au vent fait bouger toute l'image.
+- [ ] **Montage du NAS.** Installer autofs et monter le partage, puis communiquer son chemin. L'utilisateur `rtsp-web` doit pouvoir y écrire : options `uid=` et `gid=` pour un partage SMB, ou droits du dossier côté NAS pour du NFS.
+
+## Vue d'ensemble
+
+| Évolution | Étape | Complexité | Dépend de |
+| --- | --- | --- | --- |
+| Détection de mouvement et photo, avec sélecteur dans l'interface | Version 3 (livrée) | Moyenne | Mise au point, éclairage, montage du NAS |
+| Module d'enregistrement vidéo (2 s avant et après) | Version 4 (livrée) | Moyenne | MediaMTX (enregistrement et relecture), version 3 |
+| Actions groupées sur les passages (téléchargement ZIP, suppression) | Version 4.1 (codée) | Faible | Version 4 |
+| Collecte des données d'activité : observation, marquage, astronomie, météo, export ODS et CSV | Versions 5 à 5.2 (codées) | Moyenne | Coordonnées du terrain, accès Internet du serveur (météo) |
+| Faune sauvage : marquage par espèce, période jour ou nuit, tri automatique par MegaDetector | Version 6 (codée, en test sur la branche faune) | Moyenne | Versions 5.2, processeur 64 bits et 2,5 Go de mémoire libre |
+| Identification des espèces par SpeciesNet | Version 6.1 (prévue) | Moyenne | Version 6 validée à l'usage |
+| Page Statistiques (par espèce) | Version 7 | Moyenne | Versions 5 et 6, quelques semaines de données |
+| Historique daté des sites (déplacement de la caméra) | Plus tard | Moyenne | Version 5.2 |
+| Commande de l'éclairage par le Pi | Plus tard | Faible | Relais ou transistor sur le Pi |
+| Plage horaire automatique | Plus tard | Faible | Version 3 (sélecteur) |
+| Notifications | Plus tard | Faible | Version 3 |
+| Plusieurs caméras | Plus tard | Faible | Déjà prévu dans l'architecture |
+| Capture côté serveur | Plus tard | Faible | Version 3 (accès au NAS) |
+| Comptes et accès à distance | Plus tard | Moyenne | Reverse proxy ou VPN |
+| Caméras motorisées (PTZ) | Plus tard | Élevée | Caméra compatible ONVIF |
+| Caméras en H.265 | Plus tard | Faible | FFmpeg sur le serveur |

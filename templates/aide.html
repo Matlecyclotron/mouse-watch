@@ -1,0 +1,126 @@
+{# Mode d'emploi de la page Réglages (version 6.1) #}
+<article class="help stack">
+  <nav class="card card-pad help-toc" aria-label="Sommaire du mode d'emploi">
+    <h2>Mode d'emploi</h2>
+    <p class="muted small" style="margin:.25rem 0 .5rem">Fonctionnement de chaque réglage et valeurs possibles. Les réglages de l'interface s'appliquent immédiatement et ne concernent que la caméra choisie ; ceux du fichier <code>{{ storage_info.config }}</code> sont communs et demandent un redémarrage du service (<code>sudo systemctl restart rtsp-web</code>).</p>
+    <ol class="small">
+      <li><a href="#aide-modes" data-help="modes">Positions de la détection</a></li>
+      <li><a href="#aide-zones" data-help="zones">Zones de détection</a></li>
+      <li><a href="#aide-seuils" data-help="seuils">Seuils</a></li>
+      <li><a href="#aide-tri" data-help="tri">Tri automatique</a></li>
+      <li><a href="#aide-video" data-help="video">Extrait vidéo</a></li>
+      <li><a href="#aide-stockage" data-help="stockage">Stockage</a></li>
+      <li><a href="#aide-donnees" data-help="donnees">Données d'activité</a></li>
+      <li><a href="#aide-especes" data-help="especes">Espèces et marquage</a></li>
+    </ol>
+  </nav>
+
+  <section class="card card-pad stack" id="aide-modes" aria-labelledby="h-modes">
+    <h2 id="h-modes">1. Positions de la détection</h2>
+    <p>Chaque caméra a trois positions, réglables ici ou sur sa vignette de la page Direct.</p>
+    <dl class="help-dl">
+      <dt>Arrêtée</dt><dd>Aucune analyse. Le direct reste disponible et le serveur ne décode plus le flux pour la détection.</dd>
+      <dt>Observation</dt><dd>La détection tourne, mais rien n'est enregistré. Le tableau « Dernières détections » montre ce qui aurait été retenu ou écarté, avec le verdict du tri automatique : la position idéale pour régler zones et seuils.</dd>
+      <dt>Enregistrement</dt><dd>Chaque passage retenu donne une photo, un extrait vidéo si l'option est cochée, puis une analyse par le tri automatique. Seules les heures passées dans cette position comptent comme temps d'observation dans les données d'activité.</dd>
+    </dl>
+  </section>
+
+  <section class="card card-pad stack" id="aide-zones" aria-labelledby="h-zones">
+    <h2 id="h-zones">2. Zones de détection</h2>
+    <ul>
+      <li><strong>Zone à surveiller</strong> : tracez le contour au doigt ou à la souris sur l'image en direct ; la forme se ferme quand vous relâchez. Plusieurs zones sont possibles. Sans zone, toute l'image est surveillée.</li>
+      <li><strong>Zone d'exclusion</strong> : même tracé, pour retirer un élément qui bouge au vent (branche, herbe haute) ou une zone de passage sans intérêt.</li>
+      <li><strong>Retouche</strong> : faites glisser un point d'une forme. « Annuler » revient sur la dernière action, « Tout effacer » supprime toutes les zones.</li>
+      <li><strong>Zoom</strong> : molette, pincement ou boutons − et + (jusqu'à 8 fois) ; l'outil « Déplacer » parcourt l'image zoomée.</li>
+      <li><strong>Afficher le mouvement détecté</strong> : colore en bleu ce que l'analyse considère comme en mouvement, pour vérifier le réglage de la sensibilité.</li>
+    </ul>
+    <p class="muted small" style="margin:0">Pour des oiseaux au sol, tracez la zone sur le sol où ils se posent, sans le ciel ni la végétation haute.</p>
+  </section>
+
+  <section class="card card-pad stack" id="aide-seuils" aria-labelledby="h-seuils">
+    <h2 id="h-seuils">3. Seuils</h2>
+    <p>Un passage est retenu quand un objet assez grand bouge dans une zone surveillée pendant assez longtemps.</p>
+    <div class="scroll-x">
+      <table>
+        <thead><tr><th scope="col">Seuil</th><th scope="col">Effet</th><th scope="col">Valeurs</th><th scope="col">Départ</th></tr></thead>
+        <tbody>
+          <tr><td>Taille minimale</td><td>Part de l'image que l'objet doit couvrir ; écarte insectes et feuilles. À baisser pour de petits oiseaux éloignés.</td><td>0,5 à 30 %</td><td>2 %</td></tr>
+          <tr><td>Sensibilité</td><td>Contraste nécessaire pour voir un mouvement. Plus haute : détecte les animaux peu contrastés, mais aussi plus d'ombres.</td><td>1 à 10</td><td>6</td></tr>
+          <tr><td>Persistance</td><td>Images analysées consécutives (jusqu'à 15 par seconde) avant de retenir un passage. Plus haute : moins de fausses alertes, mais un oiseau rapide peut être manqué.</td><td>1 à 15</td><td>2</td></tr>
+          <tr><td>Délai entre deux passages</td><td>Temps minimal entre deux passages enregistrés : un oiseau qui picore longtemps ne donne qu'un passage.</td><td>0 à 120 s</td><td>20 s</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="muted small" style="margin:0">Avec le tri automatique, préférez des seuils permissifs : les fausses alertes en plus sont écartées par MegaDetector, alors qu'un animal manqué par la détection est perdu. Les valeurs de départ se règlent dans la section <code>detection_defaults</code> du fichier de configuration. Les changements brusques de toute l'image (éclairage infrarouge, exposition) sont ignorés automatiquement.</p>
+  </section>
+
+  <section class="card card-pad stack" id="aide-tri" aria-labelledby="h-tri">
+    <h2 id="h-tri">4. Tri automatique (MegaDetector)</h2>
+    <p>Chaque passage enregistré est analysé sur plusieurs images. MegaDetector dit s'il voit un animal, une personne ou un véhicule ; il ne reconnaît pas l'espèce. L'analyse tourne à priorité basse et la copie vers le NAS attend son résultat.</p>
+    <ul>
+      <li><strong>Animal</strong> : la photo retenue devient l'image où il est le mieux vu ; son cadre s'affiche dans la visionneuse de la page Passages.</li>
+      <li><strong>Rien vu</strong>, <strong>personne ou véhicule</strong> : selon le réglage, le passage est classé « fausse alerte (auto) » et masqué, supprimé, ou gardé.</li>
+      <li>Un marquage fait par vous n'est jamais modifié.</li>
+      <li><strong>Passages anciens</strong> : le bouton de l'onglet Tri automatique analyse les passages enregistrés avant l'installation du tri (photo et deux images de l'extrait vidéo). Cette reprise passe après les nouveaux passages et ne supprime jamais rien.</li>
+    </ul>
+    <p>Réglages communs, section <code>ai</code> du fichier de configuration :</p>
+    <div class="scroll-x">
+      <table>
+        <thead><tr><th scope="col">Clé</th><th scope="col">Rôle</th><th scope="col">Valeurs</th><th scope="col">Défaut</th></tr></thead>
+        <tbody>
+          <tr><td><code>enabled</code></td><td>Active le tri.</td><td><code>true</code>, <code>false</code></td><td><code>true</code> si installé</td></tr>
+          <tr><td><code>model</code></td><td>Poids du modèle : <code>md_v1000.0.0-redwood.pt</code> (le plus précis, 3 à 4 s par image) ou <code>md_v1000.0.0-cedar.pt</code> (environ 4 fois plus rapide).</td><td>chemin du fichier</td><td>redwood</td></tr>
+          <tr><td><code>threshold</code></td><td>Confiance minimale. Plus bas : moins d'animaux manqués, plus de fausses alertes gardées.</td><td>0,01 à 0,99</td><td>0,2</td></tr>
+          <tr><td><code>frames</code></td><td>Images analysées par passage.</td><td>1 à 6</td><td>3</td></tr>
+          <tr><td><code>threads</code></td><td>Cœurs du processeur utilisés.</td><td>1 à 16</td><td>2</td></tr>
+          <tr><td><code>on_empty</code></td><td>Passage où rien n'est vu.</td><td><code>hide</code>, <code>delete</code>, <code>keep</code></td><td><code>hide</code></td></tr>
+          <tr><td><code>on_person</code></td><td>Passage avec une personne ou un véhicule.</td><td><code>hide</code>, <code>delete</code>, <code>keep</code></td><td><code>hide</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card card-pad stack" id="aide-video" aria-labelledby="h-video">
+    <h2 id="h-video">5. Extrait vidéo</h2>
+    <p>Le serveur enregistre en continu les dernières minutes du flux ; à chaque passage, il en découpe un extrait qui commence avant le passage et finit après. L'extrait est prêt quelques secondes après la fin du passage.</p>
+    <dl class="help-dl">
+      <dt>Enregistrer un extrait</dt><dd>Case à cocher, propre à chaque caméra.</dd>
+      <dt>Avant et après le passage</dt><dd>De 0 à 10 secondes chacun (départ : 2 s).</dd>
+      <dt>Durée du tampon</dt><dd>Clé <code>video.buffer_minutes</code> du fichier de configuration (départ : 30 minutes, soit 0,5 à 1 Go sur le disque du serveur en 1080p).</dd>
+    </dl>
+  </section>
+
+  <section class="card card-pad stack" id="aide-stockage" aria-labelledby="h-stockage">
+    <h2 id="h-stockage">6. Stockage</h2>
+    <p>Photos, extraits et fiches sont d'abord écrits sur le serveur, puis copiés sur le NAS dès qu'il répond, rangés par caméra puis par date. Un NAS éteint ne bloque ni la détection ni l'enregistrement : les fichiers attendent sur le serveur.</p>
+    <dl class="help-dl">
+      <dt><code>storage.nas_dir</code></dt><dd>Dossier du NAS monté sur le serveur (vide : stockage local seul).</dd>
+      <dt><code>storage.local_dir</code></dt><dd>Dossier d'attente sur le serveur.</dd>
+      <dt><code>storage.keep_days</code></dt><dd>Durée de conservation en jours ; 0 : jamais d'effacement automatique.</dd>
+    </dl>
+  </section>
+
+  <section class="card card-pad stack" id="aide-donnees" aria-labelledby="h-donnees">
+    <h2 id="h-donnees">7. Données d'activité</h2>
+    <p>Le serveur note les heures d'observation, les passages, le soleil et la lune (calculés localement) et la météo horaire (Open-Meteo). Le bouton « Télécharger les données » de la page Passages produit un classeur LibreOffice (.ods) ou des fichiers CSV ; une copie CSV est écrite chaque matin dans le dossier <code>statistiques/</code> du NAS.</p>
+    <dl class="help-dl">
+      <dt><code>activity.period</code></dt><dd><code>day</code> (animaux diurnes, par défaut) : passages regroupés par jour, de minuit à minuit, et situés par rapport au lever et au coucher du soleil. <code>night</code> (animaux nocturnes) : regroupés par nuit, de midi à midi.</dd>
+      <dt><code>site.latitude</code>, <code>site.longitude</code></dt><dd>Coordonnées du terrain, en degrés décimaux ; le centième suffit.</dd>
+      <dt><code>weather.enabled</code></dt><dd>Récupération de la météo (<code>true</code> ou <code>false</code>). Seules les coordonnées arrondies à environ 1 km sont transmises.</dd>
+      <dt><code>weather.model</code></dt><dd><code>best_match</code> (sélection automatique, par défaut), <code>meteofrance_seamless</code>, <code>ecmwf_ifs025</code>… Un changement de modèle recharge les 92 derniers jours.</dd>
+    </dl>
+    <p class="muted small" style="margin:0">Un passage mesure une activité, pas un nombre d'animaux : le même animal peut passer plusieurs fois.</p>
+  </section>
+
+  <section class="card card-pad stack" id="aide-especes" aria-labelledby="h-especes">
+    <h2 id="h-especes">8. Espèces et marquage</h2>
+    <p>Dans la page Passages, chaque passage peut être marqué d'une espèce, comme fausse alerte, ou rester non marqué. Les fausses alertes sont exclues des données d'activité.</p>
+    <dl class="help-dl">
+      <dt>Touches 1 à 6</dt><dd>Les six espèces les plus marquées (visionneuse ouverte).</dd>
+      <dt>X / 0</dt><dd>Fausse alerte / non marqué.</dd>
+      <dt>Flèches gauche et droite</dt><dd>Passage plus récent ou plus ancien.</dd>
+      <dt>Sélectionner</dt><dd>Coche plusieurs passages (une journée entière, ou une plage avec Maj + clic) pour les marquer, les télécharger en ZIP ou les supprimer, jusqu'à 500 à la fois.</dd>
+    </dl>
+    <p class="muted small" style="margin:0">La liste des espèces est commune à toutes les caméras. « Nouvelle espèce… » dans la visionneuse, ou l'onglet Espèces, l'enrichit ; seule une espèce qui ne marque aucun passage peut être retirée.</p>
+  </section>
+</article>

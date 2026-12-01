@@ -31,11 +31,13 @@ Raspberry Pi + caméra          Serveur Debian                                  
   Le bouton **Sélectionner** permet de cocher plusieurs passages (une journée
   entière, ou une plage avec Maj + clic) pour les marquer, les télécharger
   en une archive ZIP ou les supprimer d'un coup, jusqu'à 500 à la fois.
-- **Réglages** (par caméra) : zones de détection tracées à main levée sur
+- **Réglages** (par caméra), en onglets : zones de détection tracées à main levée sur
   l'image en direct, zones d'exclusion, seuils, affichage du mouvement
   détecté, journal des dernières détections (retenues ou écartées, et
   pourquoi, avec le verdict du détecteur), extrait vidéo et ses marges avant
-  et après, état du stockage et du tri automatique, liste des espèces.
+  et après, état du stockage et du tri automatique, liste des espèces, et
+  un onglet *Mode d'emploi* qui décrit chaque réglage et ses valeurs
+  possibles. L'interface est en thème sombre.
 - **Tri automatique** (version 6) : chaque passage est soumis à
   [MegaDetector](https://github.com/agentmorris/MegaDetector), qui dit s'il
   voit un animal, une personne ou un véhicule. Les passages où il ne voit
@@ -45,8 +47,8 @@ Raspberry Pi + caméra          Serveur Debian                                  
 ## Installation ou mise à jour (Debian 12 ou 13)
 
 ```bash
-curl -L -o mouse-watch-6.0.1.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.0.1.tar.gz
-tar xzf mouse-watch-6.0.1.tar.gz && cd mouse-watch-6.0.1
+curl -L -o mouse-watch-6.1.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.1.0.tar.gz
+tar xzf mouse-watch-6.1.0.tar.gz && cd mouse-watch-6.1.0
 sudo ./install.sh            # ou : sudo ./install.sh --sans-ia
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -57,7 +59,7 @@ passez par Git sur le serveur, après `gh auth login` :
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v6.0.1
+cd mouse-watch && git checkout v6.1.0
 ```
 
 Ouvrez ensuite `http://<adresse-du-serveur>:8080/`.

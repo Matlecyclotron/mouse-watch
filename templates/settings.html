@@ -20,12 +20,22 @@
         <span class="muted" id="cam-info"></span>
       </div>
 
-      <div class="cols">
-        <div class="col-wide">
-          <section class="card editor" id="editor" data-tool="include" aria-labelledby="zone-title">
+      <div class="tabs" role="tablist" aria-label="Catégories de réglages">
+        <button type="button" role="tab" id="tabbtn-detection" aria-controls="tab-detection" aria-selected="true" tabindex="0" data-tab="detection">Détection</button>
+        <button type="button" role="tab" id="tabbtn-tri" aria-controls="tab-tri" aria-selected="false" tabindex="-1" data-tab="tri">Tri automatique</button>
+        <button type="button" role="tab" id="tabbtn-video" aria-controls="tab-video" aria-selected="false" tabindex="-1" data-tab="video">Vidéo</button>
+        <button type="button" role="tab" id="tabbtn-stockage" aria-controls="tab-stockage" aria-selected="false" tabindex="-1" data-tab="stockage">Stockage</button>
+        <button type="button" role="tab" id="tabbtn-donnees" aria-controls="tab-donnees" aria-selected="false" tabindex="-1" data-tab="donnees">Données d'activité</button>
+        <button type="button" role="tab" id="tabbtn-especes" aria-controls="tab-especes" aria-selected="false" tabindex="-1" data-tab="especes">Espèces</button>
+        <button type="button" role="tab" id="tabbtn-aide" aria-controls="tab-aide" aria-selected="false" tabindex="-1" data-tab="aide">Mode d'emploi</button>
+      </div>
+      <div class="tabpanel panel-wide" role="tabpanel" id="tab-detection" aria-labelledby="tabbtn-detection" data-tab="detection">
+        <div class="cols">
+          <div class="col-wide">
+<section class="card editor" id="editor" data-tool="include" aria-labelledby="zone-title">
             <div class="card-pad row">
               <h2 id="zone-title">Zones de détection</h2>
-              <span class="muted small">Seuls les mouvements dans les zones à surveiller, hors zones d'exclusion, sont analysés.</span>
+              <span class="muted small">Seuls les mouvements dans les zones à surveiller, hors zones d'exclusion, sont analysés.</span><span class="spacer"></span><a class="help-link small" href="#aide-zones" data-help="zones">Mode d'emploi</a>
             </div>
             <div class="view" id="view">
               <div class="layer" id="layer">
@@ -58,8 +68,7 @@
               <p class="small" style="margin:0" id="zone-summary" aria-live="polite"></p>
             </div>
           </section>
-
-          <section class="card card-pad stack" style="gap:.6rem" aria-labelledby="det-title">
+<section class="card card-pad stack" style="gap:.6rem" aria-labelledby="det-title">
             <div class="row">
               <h2 id="det-title">Dernières détections</h2>
               <span class="muted small">Ce que l'analyse a retenu ou écarté, et pourquoi.</span>
@@ -72,10 +81,9 @@
             </div>
             <p class="muted small" id="det-empty" style="margin:0"></p>
           </section>
-        </div>
-
-        <div class="col-narrow">
-          <section class="card card-pad">
+          </div>
+          <div class="col-narrow">
+<section class="card card-pad">
             <fieldset class="modes">
               <legend>Détection</legend>
               <label class="mode"><input type="radio" name="mode" value="off">
@@ -89,10 +97,10 @@
                 <span class="muted small">Détecte et enregistre une photo de chaque passage, et son extrait vidéo si l'option est cochée.</span></span></label>
             </fieldset>
             <p class="small" style="margin:.6rem 0 0" id="det-state" aria-live="polite"></p>
+            <p class="small" style="margin:.4rem 0 0"><a class="help-link small" href="#aide-modes" data-help="modes">Mode d'emploi</a></p>
           </section>
-
-          <section class="card card-pad stack" style="gap:1.1rem" aria-labelledby="thr-title">
-            <h2 id="thr-title">Seuils</h2>
+<section class="card card-pad stack" style="gap:1.1rem" aria-labelledby="thr-title">
+            <div class="row"><h2 id="thr-title">Seuils</h2><span class="spacer"></span><a class="help-link small" href="#aide-seuils" data-help="seuils">Mode d'emploi</a></div>
             <div class="slider">
               <div class="row"><label for="min_size">Taille minimale</label><output for="min_size" data-out="min_size"></output></div>
               <input type="range" id="min_size" data-key="min_size" min="0.5" max="30" step="0.5">
@@ -117,9 +125,12 @@
               <span class="muted small" id="save-state" aria-live="polite">Appliqué immédiatement.</span>
             </div>
           </section>
-
-          <section class="card card-pad stack" style="gap:.6rem" aria-labelledby="ai-title">
-            <h2 id="ai-title">Tri automatique</h2>
+          </div>
+        </div>
+      </div>
+      <div class="tabpanel panel-narrow" role="tabpanel" id="tab-tri" aria-labelledby="tabbtn-tri" data-tab="tri" hidden>
+<section class="card card-pad stack" style="gap:.6rem" aria-labelledby="ai-title">
+            <div class="row"><h2 id="ai-title">Tri automatique</h2><span class="spacer"></span><a class="help-link small" href="#aide-tri" data-help="tri">Mode d'emploi</a></div>
             <dl class="kv">
               <dt>Détecteur</dt><dd id="ai-state">…</dd>
               <dt>Modèle</dt><dd id="ai-model">…</dd>
@@ -136,9 +147,10 @@
             </div>
             <p class="muted small" style="margin:0">MegaDetector dit s'il voit un animal, une personne ou un véhicule ; il ne reconnaît pas l'espèce. Commun à toutes les caméras, il se règle dans la section <code>ai</code> du fichier <code>{{ storage_info.config }}</code>. Un marquage fait par vous n'est jamais modifié.</p>
           </section>
-
-          <section class="card card-pad stack" style="gap:1.1rem" aria-labelledby="vid-title">
-            <h2 id="vid-title">Extrait vidéo</h2>
+      </div>
+      <div class="tabpanel panel-narrow" role="tabpanel" id="tab-video" aria-labelledby="tabbtn-video" data-tab="video" hidden>
+<section class="card card-pad stack" style="gap:1.1rem" aria-labelledby="vid-title">
+            <div class="row"><h2 id="vid-title">Extrait vidéo</h2><span class="spacer"></span><a class="help-link small" href="#aide-video" data-help="video">Mode d'emploi</a></div>
             <label class="row" style="align-items:center;gap:.5rem">
               <input type="checkbox" id="video" style="width:1.1rem;height:1.1rem">
               Enregistrer aussi un extrait vidéo de chaque passage
@@ -153,9 +165,10 @@
             </div>
             <p class="muted small" style="margin:0" id="vid-state" aria-live="polite"></p>
           </section>
-
-          <section class="card card-pad stack" style="gap:.6rem" aria-labelledby="sto-title">
-            <h2 id="sto-title">Stockage des photos</h2>
+      </div>
+      <div class="tabpanel panel-narrow" role="tabpanel" id="tab-stockage" aria-labelledby="tabbtn-stockage" data-tab="stockage" hidden>
+<section class="card card-pad stack" style="gap:.6rem" aria-labelledby="sto-title">
+            <div class="row"><h2 id="sto-title">Stockage des photos</h2><span class="spacer"></span><a class="help-link small" href="#aide-stockage" data-help="stockage">Mode d'emploi</a></div>
             <dl class="kv">
               <dt>NAS</dt><dd id="sto-state">…</dd>
               <dt>Dossier</dt><dd class="mono">{% if storage_info.nas_dir %}{{ storage_info.nas_dir }}/{{ camera.id }}{% else %}non défini (stockage local){% endif %}</dd>
@@ -164,9 +177,10 @@
             </dl>
             <p class="muted small" style="margin:0">Le dossier racine se règle avec la clé <code>storage.nas_dir</code> du fichier <code>{{ storage_info.config }}</code>.</p>
           </section>
-
-          <section class="card card-pad stack" style="gap:.6rem" aria-labelledby="act-title">
-            <h2 id="act-title">Données d'activité</h2>
+      </div>
+      <div class="tabpanel panel-narrow" role="tabpanel" id="tab-donnees" aria-labelledby="tabbtn-donnees" data-tab="donnees" hidden>
+<section class="card card-pad stack" style="gap:.6rem" aria-labelledby="act-title">
+            <div class="row"><h2 id="act-title">Données d'activité</h2><span class="spacer"></span><a class="help-link small" href="#aide-donnees" data-help="donnees">Mode d'emploi</a></div>
             <dl class="kv">
               <dt>Période étudiée</dt><dd id="act-period">…</dd>
               <dt>Coordonnées du terrain</dt><dd id="act-site">…</dd>
@@ -180,9 +194,10 @@
             <p class="small" style="margin:0;color:var(--offline)" id="act-error" hidden></p>
             <p class="muted small" style="margin:0">Ces valeurs se règlent dans les sections <code>activity</code>, <code>site</code> et <code>weather</code> du fichier <code>{{ storage_info.config }}</code>. La maille de calcul est le point où le modèle calcule la météo ; il peut se trouver à quelques kilomètres du terrain.</p>
           </section>
-
-          <section class="card card-pad stack" style="gap:.6rem" aria-labelledby="sp-title">
-            <h2 id="sp-title">Espèces</h2>
+      </div>
+      <div class="tabpanel panel-narrow" role="tabpanel" id="tab-especes" aria-labelledby="tabbtn-especes" data-tab="especes" hidden>
+<section class="card card-pad stack" style="gap:.6rem" aria-labelledby="sp-title">
+            <div class="row"><h2 id="sp-title">Espèces</h2><span class="spacer"></span><a class="help-link small" href="#aide-especes" data-help="especes">Mode d'emploi</a></div>
             <p class="muted small" style="margin:0">Liste proposée pour marquer les passages, commune à toutes les caméras. On ne peut retirer qu'une espèce qui ne marque aucun passage.</p>
             <div class="scroll-x" style="max-height:22rem;overflow-y:auto">
               <table class="species-table">
@@ -201,7 +216,9 @@
             </form>
             <p class="small" style="margin:0" id="sp-status" aria-live="polite"></p>
           </section>
-        </div>
+      </div>
+      <div class="tabpanel panel-help" role="tabpanel" id="tab-aide" aria-labelledby="tabbtn-aide" data-tab="aide" hidden>
+{% include "aide.html" %}
       </div>
     {% else %}
       <h1>Réglages</h1>
