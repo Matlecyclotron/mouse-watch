@@ -73,3 +73,4 @@ dépôt GitHub `Matlecyclotron/mouse-watch`, licence GPL-3.0-or-later.
   Une caméra simulée peut être publiée avec ffmpeg (`-f lavfi -i color=…`
   avec un rectangle en mouvement, sortie `-f rtsp`).
 - Vérifier l'interface dans un navigateur, y compris en largeur téléphone.
+- Feuille de route détaillée : docs/feuille-de-route.md (à mettre à jour à chaque version).
