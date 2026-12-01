@@ -1,5 +1,16 @@
 # Historique des versions
 
+## 6.0.1 — 2026-12-01
+
+- Analyse après coup des passages enregistrés avant le tri automatique :
+  bouton « Analyser les passages anciens » dans la carte « Tri automatique »
+  des Réglages (avancement, durée restante estimée, arrêt possible). Chaque
+  passage est analysé sur sa photo et deux images de son extrait vidéo ; la
+  reprise ne passe qu'après les nouveaux passages et ne supprime jamais rien
+  (« supprimer » y vaut « masquer »). Les photos déjà copiées sur le NAS ne
+  sont pas remplacées.
+- `install.sh` est de nouveau exécutable dans l'archive.
+
 ## 6.0.0 — 2026-12-01
 
 Généralisation à toute la faune sauvage et tri automatique des passages.

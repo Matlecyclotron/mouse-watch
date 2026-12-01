@@ -404,10 +404,42 @@
     $("#ai-person").textContent = `Passage ${ACTION_TEXT[ai.on_person]}`;
     $("#ai-queue").textContent = `${ai.queue} passage${ai.queue > 1 ? "s" : ""}` +
       (ai.avg_s != null ? ` · ${RW.fmtNumber(ai.avg_s)} s par passage en moyenne` : "");
+    showBackfill(ai);
     const n = ai.counts;
     $("#ai-counts").textContent = `depuis le démarrage : ${n.animal} animal, ${n.empty} rien vu, ` +
       `${n.person + n.vehicle} personne ou véhicule` + (n.failed ? `, ${n.failed} échec` : "");
   }
+
+  function showBackfill(ai) {
+    const bf = ai.backfill, btn = $("#ai-backfill-btn");
+    if (bf.running) {
+      $("#ai-backfill").textContent = `analyse en cours : ${bf.done} sur ${bf.total}` +
+        (ai.avg_s ? ` · fin estimée dans ${durationText(Math.max(0, bf.total - bf.done) * ai.avg_s)}` : "");
+      btn.textContent = "Arrêter";
+    } else {
+      $("#ai-backfill").textContent = bf.remaining
+        ? `${bf.remaining} passage${bf.remaining > 1 ? "s" : ""} jamais analysé${bf.remaining > 1 ? "s" : ""}` +
+          (bf.error ? ` (dernière reprise interrompue : ${bf.error})` : "")
+        : "tous analysés";
+      btn.textContent = "Analyser les passages anciens";
+    }
+    btn.hidden = !(bf.running || (bf.remaining && ai.state === "ready"));
+    btn.dataset.action = bf.running ? "stop" : "start";
+  }
+  function durationText(s) {
+    if (s < 90) return `${Math.round(s)} s`;
+    if (s < 5400) return `${Math.round(s / 60)} min`;
+    return `${RW.fmtNumber(Math.round(s / 360) / 10)} h`;
+  }
+  $("#ai-backfill-btn").addEventListener("click", async e => {
+    const action = e.currentTarget.dataset.action;
+    try {
+      await RW.api("/api/ai/backfill", { method: "POST", body: { action } });
+      $("#ai-backfill-status").textContent = action === "start"
+        ? "Analyse lancée ; elle passe après les nouveaux passages et ne supprime rien."
+        : "Arrêt demandé.";
+    } catch (err) { $("#ai-backfill-status").textContent = err.message; }
+  });
 
   /* ------------------------------------------------------------ espèces */
   async function loadSpecies() {

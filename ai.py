@@ -20,6 +20,12 @@ Ce que l'analyse change, selon config.yaml (section ai) :
   - animal : la photo retenue devient l'image où l'animal est le plus net
     pour le détecteur, et son cadre s'affiche dans la page Passages.
 Un marquage fait par vous n'est jamais modifié par l'analyse.
+
+Les passages enregistrés avant l'installation du tri peuvent être analysés
+après coup (bouton de la page Réglages) : photo du passage et deux images
+tirées de son extrait vidéo, quand il en a un. Cette reprise ne passe qu'à
+vide, après les passages du moment, et ne supprime jamais rien : « supprimer »
+y vaut « masquer ».
 """
 import json
 import logging
@@ -32,6 +38,7 @@ import time
 from collections import deque
 
 import cv2
+import numpy as np
 
 log = logging.getLogger("rtsp-web.ai")
 
@@ -77,6 +84,8 @@ class Analyzer(threading.Thread):
         self.info = {}
         self.durations = deque(maxlen=20)
         self.counts = {"animal": 0, "person": 0, "vehicle": 0, "empty": 0, "failed": 0}
+        self.backfill = {"running": False, "done": 0, "total": 0, "error": ""}
+        self._backfill_stop = threading.Event()
         if self.enabled:
             os.makedirs(self.work_dir, exist_ok=True)
             for name in os.listdir(self.work_dir):          # restes d'un arrêt brutal
@@ -87,7 +96,7 @@ class Analyzer(threading.Thread):
         """Faut-il attendre une analyse pour les nouveaux passages ?"""
         return self.enabled and self.state in ("starting", "ready")
 
-    def submit(self, frames: list, eid: str = None, on_result=None) -> bool:
+    def submit(self, frames: list, eid: str = None, on_result=None, backfill=False) -> bool:
         """Met en file un passage : frames = images BGR (la première est la photo
         enregistrée). eid : passage enregistré ; on_result(verdict) : rappel
         facultatif (mode Observation). Renvoie False si l'analyse est refusée."""
@@ -97,6 +106,7 @@ class Analyzer(threading.Thread):
             log.warning("file d'analyse pleine : passage non analysé")
             return False
         job = {"key": eid or f"obs-{time.time():.3f}", "eid": eid, "on_result": on_result,
+               "backfill": backfill,
                "paths": [], "queued": time.time()}
         # Les images attendent sur le disque, pas en mémoire
         for i, frame in enumerate(frames[:self.frames]):
@@ -116,7 +126,108 @@ class Analyzer(threading.Thread):
                     "on_empty": self.on_empty, "on_person": self.on_person,
                     "queue": self._queue.qsize() + (1 if self._busy else 0),
                     "avg_s": round(avg, 1) if avg is not None else None,
-                    "counts": dict(self.counts), "info": dict(self.info)}
+                    "counts": dict(self.counts), "info": dict(self.info),
+                    "backfill": dict(self.backfill, remaining=self.unanalysed())}
+
+    # ------------------------------------------------- passages anciens
+    def unanalysed(self) -> int:
+        """Passages présents (non supprimés) jamais analysés."""
+        return self.storage._sql("SELECT COUNT(*) FROM events WHERE deleted=0 "
+                                 "AND ai_state IN ('off', 'failed')", fetch=True)[0][0]
+
+    def start_backfill(self) -> bool:
+        with self._lock:
+            if self.backfill["running"] or not self.available():
+                return False
+            total = self.unanalysed()
+            self.backfill = {"running": True, "done": 0, "total": total, "error": ""}
+        self._backfill_stop.clear()
+        threading.Thread(target=self._backfill_loop, daemon=True, name="ai-backfill").start()
+        log.info("analyse des passages anciens : %d passage(s)", total)
+        return True
+
+    def stop_backfill(self):
+        self._backfill_stop.set()
+
+    def _idle(self) -> bool:
+        with self._lock:
+            return self._queue.qsize() == 0 and not self._busy
+
+    def _backfill_loop(self):
+        skipped = set()                  # passages déjà tentés pendant cette reprise
+        try:
+            while not self._backfill_stop.is_set():
+                if not self._idle():     # les passages du moment d'abord
+                    self._backfill_stop.wait(1)
+                    continue
+                if self.state != "ready":
+                    if self.state == "error":
+                        raise AIUnavailable(self.error)
+                    self._backfill_stop.wait(5)
+                    continue
+                rows = self.storage._sql(
+                    "SELECT id FROM events WHERE deleted=0 AND ai_state IN ('off', 'failed') "
+                    "ORDER BY start DESC LIMIT ?", (len(skipped) + 1,), fetch=True)
+                todo = [r[0] for r in rows if r[0] not in skipped]
+                if not todo:
+                    break
+                eid = todo[0]
+                skipped.add(eid)          # une seule tentative par passage
+                frames = self._event_frames(eid)
+                self.storage.set_ai_result(eid, "pending")
+                if not frames or not self.submit(frames, eid=eid, backfill=True):
+                    self.storage.set_ai_result(eid, "failed")
+                    with self._lock:
+                        self.backfill["done"] += 1
+                    continue
+                # attendre que ce passage soit traité avant le suivant
+                while not self._idle() and not self._backfill_stop.is_set():
+                    self._backfill_stop.wait(0.5)
+                with self._lock:
+                    self.backfill["done"] += 1
+        except Exception as exc:          # noqa: BLE001
+            log.warning("analyse des passages anciens interrompue : %s", exc)
+            with self._lock:
+                self.backfill["error"] = str(exc)
+        with self._lock:
+            self.backfill["running"] = False
+        log.info("analyse des passages anciens terminée (%d traité(s))", self.backfill["done"])
+
+    def _event_frames(self, eid: str) -> list:
+        """Photo du passage, puis deux images de son extrait vidéo s'il en a un."""
+        event = self.storage.get_event(eid)
+        if event is None or event["deleted"]:
+            return []
+        try:
+            photo = cv2.imdecode(np.frombuffer(self.storage.read_photo(event), np.uint8),
+                                 cv2.IMREAD_COLOR)
+        except Exception:                 # noqa: BLE001 — NAS absent, fichier effacé…
+            return []
+        if photo is None:
+            return []
+        frames = [photo]
+        if event["clip_state"] == "ok" and self.frames > 1:
+            path = os.path.join(self.work_dir, f"{eid}_clip.mp4")
+            try:
+                with open(path, "wb") as fh:
+                    fh.write(self.storage.read_clip(event))
+                cap = cv2.VideoCapture(path)
+                count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+                # l'extrait commence avant le passage et finit après : images du milieu
+                want = self.frames - 1
+                for i in range(want):
+                    if count <= 0:
+                        break
+                    cap.set(cv2.CAP_PROP_POS_FRAMES, int(count * (0.3 + 0.4 * (i + 0.5) / want)))
+                    ok, frame = cap.read()
+                    if ok:
+                        frames.append(frame)
+                cap.release()
+            except Exception:             # noqa: BLE001 — la photo seule suffit
+                pass
+            finally:
+                _remove(path)
+        return frames
 
     # ----------------------------------------------------------- processus
     def _start_worker(self):
@@ -279,9 +390,10 @@ class Analyzer(threading.Thread):
                         best, best_conf, label = i, d["conf"], priority
             if label != "empty":
                 break
-        detections = [d for d in (results[best] if results else []) if d["conf"] >= self.threshold]
+        keep = lambda i: [d for d in (results[i] if len(results) > i else [])
+                          if d["conf"] >= self.threshold]
         return {"label": label, "conf": best_conf if label != "empty" else top,
-                "best": best, "detections": detections}
+                "best": best, "detections": keep(best), "photo_detections": keep(0)}
 
     def _apply(self, job, verdict):
         eid = job["eid"]
@@ -292,8 +404,9 @@ class Analyzer(threading.Thread):
         if label == "animal" and verdict["best"] > 0:
             # L'image où le détecteur voit le mieux l'animal remplace la photo
             frame = cv2.imread(job["paths"][verdict["best"]])
-            if frame is not None:
-                self.storage.replace_photo(eid, frame)
+            if frame is None or not self.storage.replace_photo(eid, frame):
+                # photo déjà sur le NAS : les cadres affichés sont ceux de la photo
+                verdict["detections"] = verdict["photo_detections"]
         self.storage.update_meta(eid, {"ia": {
             "modele": os.path.basename(self.model), "verdict": label,
             "confiance": round(verdict["conf"], 3), "detections": verdict["detections"]}})
@@ -302,6 +415,8 @@ class Analyzer(threading.Thread):
             action = self.on_empty
         elif label in ("person", "vehicle"):
             action = self.on_person
+        if job.get("backfill") and action == "delete":
+            action = "hide"                    # reprise : jamais de suppression
         user_tagged = event["tag"] and event["tag_source"] == "user"
         if action in ("hide", "delete") and not user_tagged:
             self.storage.set_tag(eid, "false", source="ai")

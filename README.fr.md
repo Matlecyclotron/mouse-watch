@@ -230,6 +230,15 @@ Réglages, dans la section `ai` de `config.yaml` :
 | `on_empty` | rien vu : `hide` (fausse alerte), `delete` (suppression) ou `keep` | `hide` |
 | `on_person` | personne ou véhicule : `hide`, `delete` ou `keep` | `hide` |
 
+**Passages enregistrés avant le tri.** Le bouton *Analyser les passages
+anciens*, dans la carte **Tri automatique** de la page Réglages, les soumet
+un à un à MegaDetector : la photo, plus deux images de l'extrait vidéo s'il
+existe. L'analyse passe après les nouveaux passages, affiche son avancement
+et peut être arrêtée puis reprise. Elle ne supprime rien, même avec
+`on_empty: delete`, et ne remplace pas les photos déjà copiées sur le NAS.
+Comptez quelques secondes par passage (environ 12 s avec redwood, moins de
+2 s avec cedar).
+
 La carte **Tri automatique** de la page Réglages indique l'état du
 détecteur, le temps moyen par passage et le bilan depuis le démarrage ; le
 tableau « Dernières détections » donne le verdict de chaque passage, y

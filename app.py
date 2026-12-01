@@ -45,7 +45,7 @@ from settings import SettingsError, SettingsStore  # noqa: E402
 from species import GROUPS, SpeciesError, SpeciesStore  # noqa: E402
 from storage import NasTimeout, Storage  # noqa: E402
 
-__version__ = "6.0.0"
+__version__ = "6.0.1"
 
 log = logging.getLogger("rtsp-web")
 ID_RE = re.compile(r"^[a-z0-9_-]{1,32}$")
@@ -214,6 +214,19 @@ def create_app(ctx: dict) -> Flask:
             return jsonify({"error": "espèce inconnue"}), 400
         storage.set_tag(eid, tag)
         return jsonify({"ok": True, "tag": tag})
+
+    # ------------------------------------------- tri des passages anciens
+    @app.post("/api/ai/backfill")
+    def api_ai_backfill():
+        action = (request.get_json(force=True, silent=True) or {}).get("action")
+        if action == "start":
+            if not analyzer.start_backfill():
+                return jsonify({"error": "tri automatique indisponible ou déjà en cours"}), 409
+        elif action == "stop":
+            analyzer.stop_backfill()
+        else:
+            abort(400)
+        return jsonify(analyzer.status()["backfill"])
 
     # ------------------------------------------------------------- espèces
     @app.get("/api/species")

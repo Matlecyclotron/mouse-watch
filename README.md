@@ -230,6 +230,15 @@ Settings, in the `ai` section of `config.yaml`:
 | `on_empty` | nothing seen: `hide` (false alarm), `delete` or `keep` | `hide` |
 | `on_person` | person or vehicle: `hide`, `delete` or `keep` | `hide` |
 
+**Passages recorded before sorting.** The *Analyser les passages anciens*
+(analyse older passages) button, in the *Tri automatique* card of the
+*Réglages* page, submits them one by one to MegaDetector: the photo, plus
+two frames from the video clip if there is one. It runs after new
+passages, shows its progress and can be stopped and resumed. It never
+deletes anything, even with `on_empty: delete`, and does not replace photos
+already copied to the NAS. Allow a few seconds per passage (about 12 s with
+redwood, under 2 s with cedar).
+
 The *Tri automatique* card on the *Réglages* page shows the detector's
 status, the average time per passage and the totals since startup; the
 *Dernières détections* table gives the verdict for each passage, including
