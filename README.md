@@ -49,8 +49,8 @@ Raspberry Pi + camera          Debian server                                   B
 ## Installing or upgrading (Debian 12 or 13)
 
 ```bash
-curl -L -o mouse-watch-6.0.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.0.0.tar.gz
-tar xzf mouse-watch-6.0.0.tar.gz && cd mouse-watch-6.0.0
+curl -L -o mouse-watch-6.0.1.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.0.1.tar.gz
+tar xzf mouse-watch-6.0.1.tar.gz && cd mouse-watch-6.0.1
 sudo ./install.sh            # or: sudo ./install.sh --sans-ia (without AI)
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -61,7 +61,7 @@ Git on the server, after `gh auth login`:
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v6.0.0
+cd mouse-watch && git checkout v6.0.1
 ```
 
 Then open `http://<server-address>:8080/`.

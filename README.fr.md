@@ -45,8 +45,8 @@ Raspberry Pi + caméra          Serveur Debian                                  
 ## Installation ou mise à jour (Debian 12 ou 13)
 
 ```bash
-curl -L -o mouse-watch-6.0.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.0.0.tar.gz
-tar xzf mouse-watch-6.0.0.tar.gz && cd mouse-watch-6.0.0
+curl -L -o mouse-watch-6.0.1.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.0.1.tar.gz
+tar xzf mouse-watch-6.0.1.tar.gz && cd mouse-watch-6.0.1
 sudo ./install.sh            # ou : sudo ./install.sh --sans-ia
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -57,7 +57,7 @@ passez par Git sur le serveur, après `gh auth login` :
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v6.0.0
+cd mouse-watch && git checkout v6.0.1
 ```
 
 Ouvrez ensuite `http://<adresse-du-serveur>:8080/`.
