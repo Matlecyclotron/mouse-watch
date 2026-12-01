@@ -3,7 +3,7 @@
 
 ## Point de départ
 
-Les versions 3 à 5.2 sont codées ; les versions 3 et 4 sont publiées sur GitHub (dépôt mouse-watch). La souris ayant quitté son terrier, l'outil s'ouvre à toute la faune sauvage : la version 6 (faune sauvage et tri automatique par MegaDetector) est codée et en test sur la branche faune. L'identification des espèces (SpeciesNet, version 6.1) et la page Statistiques (version 7) suivront.
+Les versions 3 à 6.1 sont livrées et fusionnées dans la branche principale ; la dernière publiée sur GitHub (dépôt mouse-watch) est la 6.1.0. La souris ayant quitté son terrier, l'outil s'est ouvert à toute la faune sauvage : la version 6 a apporté le tri automatique par MegaDetector, la version 6.1 le thème sombre, les Réglages en onglets et le mode d'emploi. L'identification des espèces par SpeciesNet (version 6.2, en cours sur la branche version-6.2) et la page Statistiques (version 7) suivront.
 
 La version actuelle repose sur deux briques installées sur le serveur Debian :
 
@@ -129,7 +129,7 @@ L'activation par caméra et les marges se règlent dans l'interface et sont cons
 
 **Tests prévus.** Même méthode que pour la version 3 : caméra simulée traversée par un objet, vérification que l'extrait couvre bien 2 s avant et après le passage, NAS débranché, redémarrage de MediaMTX pendant un passage. Le format exact des requêtes du service de relecture sera vérifié sur la version de MediaMTX installée (v1.21.3).
 
-## Version 4.1 (codée) : actions groupées sur les passages
+## Version 4.1 (livrée) : actions groupées sur les passages
 
 Mise à jour de la branche principale, indépendante de la version 5.
 
@@ -141,7 +141,7 @@ Mise à jour de la branche principale, indépendante de la version 5.
 
 Reporté dans la version 5.1, avec un marquage groupé en plus.
 
-## Version 5 (codée, en test sur une branche) : collecte des données d'activité
+## Version 5 (livrée) : collecte des données d'activité
 
 Objectif : enregistrer dès que possible des données fiables et comparables dans le temps, avant même de les présenter en graphiques. Plus la collecte commence tôt, plus les séries seront longues.
 
@@ -190,7 +190,7 @@ weather:
   enabled: true        # récupération quotidienne depuis Open-Meteo
 ```
 
-## Version 5.1 (codée, en test sur la branche version-5) : fusion des versions 4.1 et 5
+## Version 5.1 (livrée) : fusion des versions 4.1 et 5
 
 La branche version-5 reçoit les actions groupées de la 4.1, adaptées aux données d'activité :
 
@@ -200,7 +200,7 @@ La branche version-5 reçoit les actions groupées de la 4.1, adaptées aux donn
 
 La publication se fait par une fusion Git de main dans version-5 ; les sept fichiers en conflit sont remplacés par leur version fusionnée.
 
-## Version 5.2 (codée) : rappel des paramètres météo dans les Réglages
+## Version 5.2 (livrée) : rappel des paramètres météo dans les Réglages
 
 Une carte « Données d'activité » dans la page Réglages rappelle :
 
@@ -209,7 +209,7 @@ Une carte « Données d'activité » dans la page Réglages rappelle :
 - la maille de calcul réellement utilisée par le modèle (position et altitude), renvoyée par Open-Meteo ;
 - la date et l'heure de la dernière mise à jour, la dernière heure de données disponible et, le cas échéant, l'erreur de la dernière tentative.
 
-## Version 6 (codée, en test sur la branche faune) : faune sauvage et tri automatique
+## Version 6 (livrée) : faune sauvage et tri automatique
 
 L'outil passe d'un terrier de souris à toute la faune sauvage, et MegaDetector écarte les fausses alertes sans intervention.
 
@@ -229,15 +229,13 @@ L'outil passe d'un terrier de souris à toute la faune sauvage, et MegaDetector 
 - Exports : espèce, auteur du marquage et verdict du détecteur par passage ; feuille Jours (ou Nuits) avec le nombre de passages par espèce ; filtre par espèce.
 - Seuils de départ adaptés aux oiseaux : taille minimale 2 %, persistance 2, délai 20 s.
 
-Version 6.1.0 (codée) : modifications de l'interface
+## Version 6.1 (livrée) : modifications de l'interface
 
-Prévoir un mode sombre systématique
+- Thème sombre systématique.
+- Page Réglages répartie en sous-onglets, un par catégorie (seuils, tri automatique, stockage, etc.).
+- Sous-onglet « Mode d'emploi » rappelant le fonctionnement de chaque réglage.
 
-Modifier l'interface des réglages : créer des sous-onglets pour chacune des catégories de modifications (par ex. : seuils, tri automatique, stockage, etc.)
-
-Ajouter un sous-onglet "mode d'emploi" avec un rappel du fonctionnement de chaque fonction des paramètres possibles.
-
-## Version 6.2 (prévue) : identification des espèces par SpeciesNet
+## Version 6.2 (en cours, branche version-6.2) : identification des espèces par SpeciesNet
 
 Si le tri par MegaDetector donne satisfaction, [SpeciesNet](https://github.com/google/cameratrapai) (Google, plus de 2 000 espèces, filtrage géographique pour la France) proposera l'espèce de chaque animal détecté.
 
