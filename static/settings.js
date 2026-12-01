@@ -58,6 +58,7 @@
     onStop: () => { delete view.dataset.playing; },
   });
   document.addEventListener("rtspweb:leave", () => player.disconnect());
+  let camState = null, liveWanted = true;      // le direct ne sert qu'à l'onglet Détection
 
   /* ------------------------------------------------------------ zoom */
   function applyZoom() {
@@ -356,7 +357,8 @@
     }
     const cam = cameras.find(c => c.id === CAM.id);
     if (cam) {
-      player.follow(cam.state);
+      camState = cam.state;
+      if (liveWanted) player.follow(cam.state);
       view.querySelector(".notice strong").textContent =
         cam.state === "offline" ? "Caméra indisponible" : cam.state === "error" ? "Service vidéo indisponible" : "Connexion à la caméra…";
       view.querySelector(".notice small").textContent = cam.error || "";
@@ -486,6 +488,68 @@
     } catch (err) { $("#sp-status").textContent = err.message; }
   });
   loadSpecies().catch(() => {});
+
+  /* ------------------------------------------------------------ onglets */
+  // L'onglet ouvert figure dans l'adresse (#tri, #aide…) : un rechargement ou
+  // un lien y ramène. #aide-<sujet> ouvre le mode d'emploi à la bonne section.
+  const tabButtons = [...document.querySelectorAll('.tabs [role="tab"]')];
+  const panels = [...document.querySelectorAll('[role="tabpanel"]')];
+  const tabNames = tabButtons.map(b => b.dataset.tab);
+
+  function openTab(name, { focus = false, scrollTo = null, push = true } = {}) {
+    if (!tabNames.includes(name)) name = "detection";
+    tabButtons.forEach(b => {
+      const on = b.dataset.tab === name;
+      b.setAttribute("aria-selected", String(on));
+      b.tabIndex = on ? 0 : -1;
+      if (on && focus) b.focus();
+      if (on) {                       // onglet visible dans la barre (écran étroit)
+        const bar = b.parentElement;
+        if (b.offsetLeft < bar.scrollLeft) bar.scrollLeft = b.offsetLeft - 8;
+        else if (b.offsetLeft + b.offsetWidth > bar.scrollLeft + bar.clientWidth)
+          bar.scrollLeft = b.offsetLeft + b.offsetWidth - bar.clientWidth + 8;
+      }
+    });
+    panels.forEach(p => { p.hidden = p.dataset.tab !== name; });
+    // Le direct ne sert qu'à l'onglet Détection : coupé ailleurs
+    liveWanted = name === "detection";
+    if (liveWanted) { if (camState) player.follow(camState); }
+    else if (player.active) player.disconnect();
+    const hash = scrollTo ? `#aide-${scrollTo}` : (name === "detection" ? "" : `#${name}`);
+    if (push && location.hash !== hash) {
+      window.history.replaceState(null, "", hash || location.pathname);
+    }
+    if (scrollTo) document.getElementById(`aide-${scrollTo}`)?.scrollIntoView({ block: "start" });
+    else window.scrollTo({ top: 0 });
+  }
+
+  tabButtons.forEach((b, i) => {
+    b.addEventListener("click", () => openTab(b.dataset.tab));
+    b.addEventListener("keydown", e => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      let j = null;
+      if (step) j = (i + step + tabButtons.length) % tabButtons.length;
+      else if (e.key === "Home") j = 0;
+      else if (e.key === "End") j = tabButtons.length - 1;
+      if (j === null) return;
+      e.preventDefault();
+      openTab(tabButtons[j].dataset.tab, { focus: true });
+    });
+  });
+  // Liens « Mode d'emploi » des cartes et du sommaire
+  document.addEventListener("click", e => {
+    const link = e.target.closest("[data-help]");
+    if (!link) return;
+    e.preventDefault();
+    openTab("aide", { scrollTo: link.dataset.help });
+  });
+  function fromHash() {
+    const h = location.hash.slice(1);
+    if (h.startsWith("aide-")) openTab("aide", { scrollTo: h.slice(5), push: false });
+    else openTab(h || "detection", { push: false });
+  }
+  window.addEventListener("hashchange", fromHash);
+  fromHash();
 
   /* ------------------------------------------------------------ données d'activité */
   const MODELS = {

@@ -1,5 +1,20 @@
 # Historique des versions
 
+## 6.1.0 — 2026-12-01
+
+Modifications de l'interface.
+
+- Thème sombre systématique, quel que soit le réglage du système ou du
+  navigateur.
+- Page Réglages organisée en onglets : Détection (zones, position, seuils,
+  dernières détections), Tri automatique, Vidéo, Stockage, Données
+  d'activité, Espèces et Mode d'emploi. L'onglet ouvert figure dans
+  l'adresse (`/reglages/<caméra>#tri`, par exemple) ; navigation au clavier
+  avec les flèches. Le direct n'est chargé que dans l'onglet Détection.
+- Nouvel onglet « Mode d'emploi » : fonctionnement de chaque réglage, valeurs
+  possibles et valeurs de départ, clés du fichier de configuration. Chaque
+  carte a un lien « Mode d'emploi » vers sa section.
+
 ## 6.0.1 — 2026-12-01
 
 - Analyse après coup des passages enregistrés avant le tri automatique :

@@ -35,11 +35,13 @@ Raspberry Pi + camera          Debian server                                   B
   button lets you tick several passages (a whole day, or a range with
   Shift + click) to tag them, download them as one ZIP archive or delete
   them at once, up to 500 at a time.
-- **Settings** (*Réglages*, per camera): detection zones drawn freehand on
+- **Settings** (*Réglages*, per camera), organised in tabs: detection zones drawn freehand on
   the live image, exclusion zones, thresholds, live display of detected
   motion, log of recent detections (kept or discarded, and why, with the
   detector's verdict), video clip and its margins before and after, storage
-  and automatic sorting status, species list.
+  and automatic sorting status, species list, and a *Mode d'emploi* (user
+  guide) tab describing each setting and its possible values. The interface
+  uses a dark theme.
 - **Automatic sorting** (version 6): each passage is submitted to
   [MegaDetector](https://github.com/agentmorris/MegaDetector), which tells
   whether it sees an animal, a person or a vehicle. Passages where it sees
@@ -49,8 +51,8 @@ Raspberry Pi + camera          Debian server                                   B
 ## Installing or upgrading (Debian 12 or 13)
 
 ```bash
-curl -L -o mouse-watch-6.0.1.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.0.1.tar.gz
-tar xzf mouse-watch-6.0.1.tar.gz && cd mouse-watch-6.0.1
+curl -L -o mouse-watch-6.1.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.1.0.tar.gz
+tar xzf mouse-watch-6.1.0.tar.gz && cd mouse-watch-6.1.0
 sudo ./install.sh            # or: sudo ./install.sh --sans-ia (without AI)
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -61,7 +63,7 @@ Git on the server, after `gh auth login`:
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v6.0.1
+cd mouse-watch && git checkout v6.1.0
 ```
 
 Then open `http://<server-address>:8080/`.

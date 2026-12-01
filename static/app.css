@@ -1,24 +1,17 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
    Copyright (C) 2026 Les contributeurs de rtsp-web */
 :root {
-  --bg: #eef1f5; --surface: #ffffff; --surface-2: #f4f6f9; --line: #d3dae3; --line-2: #c0c9d4;
-  --text: #18202b; --muted: #556273;
-  --screen: #11161d; --on-screen: #e8ecf1; --on-screen-muted: #a9b4c2;
-  --online: #2f8f5f; --warn: #9a6608; --offline: #b8483d;
-  --rec: #c8382d; --rec-soft: #f6dcd9; --obs: #2f6fb0; --obs-soft: #dce8f5;
+  /* Thème sombre systématique (version 6.1) : l'interface sert surtout à
+     regarder des images, souvent le soir ; un fond sombre les met en valeur
+     et n'éblouit pas. */
+  --bg: #18202b; --surface: #1b222c; --surface-2: #222c3a; --line: #2c3746; --line-2: #3a4656;
+  --text: #e4e8ee; --muted: #b7c0cc;
+  --screen: #0e1218; --on-screen: #e8ecf1; --on-screen-muted: #a9b4c2;
+  --online: #5db88a; --warn: #d9a441; --offline: #d0675c;
+  --rec: #e0574b; --rec-soft: #5a2a26; --obs: #6ea8e0; --obs-soft: #22303f;
   --zone: #ffffff; --exclude: #e8a85a;
-  --accent: #2f6fb0; --selected: #dfe6ef;
-  color-scheme: light;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #18202b; --surface: #1b222c; --surface-2: #222c3a; --line: #2c3746; --line-2: #3a4656;
-    --text: #e4e8ee; --muted: #b7c0cc;
-    --online: #5db88a; --warn: #d9a441; --offline: #d0675c;
-    --rec: #e0574b; --rec-soft: #5a2a26; --obs: #6ea8e0; --obs-soft: #22303f;
-    --accent: #6ea8e0; --selected: #2c3746;
-    color-scheme: dark;
-  }
+  --accent: #6ea8e0; --selected: #2c3746;
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
 body {
@@ -239,3 +232,36 @@ dl.kv dd { margin: 0; overflow-wrap: anywhere; }
 .species-table th, .species-table td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid var(--line); }
 .species-table td.num { text-align: right; color: var(--muted); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- Version 6.1 : onglets des Réglages et mode d'emploi ---------- */
+.tabs {
+  position: relative;
+  display: flex; gap: .15rem; overflow-x: auto; scrollbar-width: thin;
+  border-bottom: 1px solid var(--line); margin-bottom: .25rem;
+}
+.tabs button {
+  flex: none; font: inherit; font-size: .92rem; color: var(--muted); background: none; cursor: pointer;
+  border: 0; border-bottom: 2px solid transparent; padding: .55rem .85rem; margin-bottom: -1px;
+  border-radius: 6px 6px 0 0; white-space: nowrap;
+}
+.tabs button:hover { color: var(--text); background: var(--surface-2); }
+.tabs button[aria-selected="true"] { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
+.tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tabpanel { display: flex; flex-direction: column; gap: 1.25rem; }
+.tabpanel.panel-narrow, .tabpanel.panel-help { max-width: 760px; }
+.tabpanel:focus { outline: none; }
+.help-link { color: var(--accent); text-decoration: none; white-space: nowrap; }
+.help-link:hover { text-decoration: underline; }
+.help p, .help ul, .help ol { margin: 0; }
+.help ul, .help ol { padding-left: 1.2rem; display: flex; flex-direction: column; gap: .35rem; }
+.help-toc ol { columns: 2 14rem; display: block; }
+.help-toc li { margin-bottom: .25rem; }
+.help section { scroll-margin-top: 1rem; }
+.help td:first-child { white-space: nowrap; }
+dl.help-dl { margin: 0; display: grid; grid-template-columns: minmax(8rem, max-content) minmax(0, 1fr); gap: .5rem 1rem; }
+dl.help-dl dt { font-weight: 600; }
+dl.help-dl dd { margin: 0; }
+@media (max-width: 560px) {
+  dl.help-dl { grid-template-columns: minmax(0, 1fr); gap: .15rem; }
+  dl.help-dl dd { margin-bottom: .5rem; }
+}
