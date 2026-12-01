@@ -33,6 +33,10 @@ FREEZE_MAX = 60.0            # gel maximal du décor pendant une présence
 STUCK_LEVEL = 25.0           # % de l'image vu en mouvement sans interruption...
 STUCK_TIME = 20.0            # ... pendant ce temps (s) : réapprentissage forcé
 LOG_SIZE = 50
+SAMPLE_GAP = 0.4             # secondes entre deux images gardées pour l'analyse
+SAMPLE_MAX = 8               # images gardées au plus par passage (hors meilleure)
+AI_TEXT = {"animal": "animal", "person": "personne", "vehicle": "véhicule",
+           "empty": "rien vu"}
 
 RESULTS = {
     "saved": "Passage enregistré",
@@ -51,13 +55,15 @@ def var_threshold(sensitivity: int) -> float:
 
 class Detector(threading.Thread):
 
-    def __init__(self, camera_id: str, url: str, settings, storage, recorder=None):
+    def __init__(self, camera_id: str, url: str, settings, storage, recorder=None,
+                 analyzer=None):
         super().__init__(daemon=True, name=f"detect-{camera_id}")
         self.cid = camera_id
         self.url = url
         self.settings = settings
         self.storage = storage
         self.recorder = recorder
+        self.analyzer = analyzer               # MegaDetector (ai.py), facultatif
         self._wake = threading.Event()
         self._stop = threading.Event()
         self._lock = threading.Lock()
@@ -110,7 +116,7 @@ class Detector(threading.Thread):
 
     def detections(self) -> list:
         with self._lock:
-            return list(self.log)
+            return [dict(e) for e in self.log]
 
     def mask_png(self):
         with self._lock:
@@ -240,7 +246,7 @@ class Detector(threading.Thread):
         if (self.episode and self.episode["best"] > 0
                 and now - self.episode["mono_start"] < FREEZE_MAX):
             # Présence d'un objet de taille suffisante : le décor est figé pour
-            # ne pas absorber une souris immobile. Les petites taches (bruit du
+            # ne pas absorber un animal immobile. Les petites taches (bruit du
             # capteur) ne figent rien, sinon le décor ne s'adapterait plus.
             lr = 0.0
         elif now < self.pause_until:
@@ -289,13 +295,21 @@ class Detector(threading.Thread):
             if ep is None:
                 ep = self.episode = {"mono_start": now, "start": wall, "last": now,
                                      "last_wall": wall, "max": 0.0, "consec": 0,
-                                     "event": False, "best": 0.0, "frame": None}
+                                     "event": False, "best": 0.0, "frame": None,
+                                     "best_t": 0.0, "samples": [], "sample_t": 0.0}
             ep["last"], ep["last_wall"] = now, wall
             ep["max"] = max(ep["max"], size)
             if size >= cfg["min_size"]:
                 ep["consec"] += 1
                 if size > ep["best"]:
-                    ep["best"], ep["frame"] = size, frame.copy()
+                    ep["best"], ep["frame"], ep["best_t"] = size, frame.copy(), now
+                elif self.analyzer is not None and now - ep["sample_t"] >= SAMPLE_GAP:
+                    # Autres images du passage pour l'analyse : la plus grande
+                    # tache n'est pas toujours l'image où l'animal est le plus net
+                    ep["samples"].append((now, frame.copy()))
+                    ep["sample_t"] = now
+                    if len(ep["samples"]) > SAMPLE_MAX:
+                        ep["samples"] = ep["samples"][::2]
                 if ep["consec"] >= cfg["persistence"]:
                     ep["event"] = True
             else:
@@ -305,24 +319,40 @@ class Detector(threading.Thread):
         elif ep is not None and now - ep["last"] > END_GAP:
             self._finish(cfg)
 
+    def _ai_frames(self, ep: dict) -> list:
+        """Meilleure image (la photo du passage) puis quelques autres, réparties
+        sur la durée du passage."""
+        frames = [ep["frame"]]
+        want = (self.analyzer.frames if self.analyzer else 1) - 1
+        others = [f for t, f in ep["samples"] if abs(t - ep["best_t"]) >= SAMPLE_GAP / 2]
+        if want > 0 and others:
+            step = len(others) / want
+            picks = sorted({min(len(others) - 1, int(step * (i + 0.5))) for i in range(want)})
+            frames += [others[i] for i in picks]
+        return frames
+
     def _finish(self, cfg: dict):
         ep, self.episode = self.episode, None
         start, end = ep["start"], ep["last_wall"]
+        eid, analyse = None, False
         if ep["event"]:
+            analyse = self.analyzer is not None and self.analyzer.available()
             if start - self.last_event_end < cfg["cooldown"]:
                 result = "cooldown"
+                analyse = False
             elif cfg["mode"] == "record":
                 want_clip = self.recorder is not None and cfg.get("video", False)
                 try:
                     eid = self.storage.save_event(self.cid, ep["frame"], start, end,
-                                                  ep["best"], clip_expected=want_clip)
+                                                  ep["best"], clip_expected=want_clip,
+                                                  ai_expected=analyse)
                     if want_clip:
                         self.recorder.request(eid, self.cid, start, end,
                                               cfg["pre_roll"], cfg["post_roll"])
                     result = "saved"
                 except Exception:              # noqa: BLE001 — ne jamais arrêter la détection
                     log.exception("[%s] enregistrement impossible", self.cid)
-                    result = "observed"
+                    result, analyse = "observed", False
             else:
                 result = "observed"
             if result != "cooldown":
@@ -333,10 +363,24 @@ class Detector(threading.Thread):
             result = "small"
         else:
             result = "brief"
-        self._log(start, ep["max"], end - start, result)
+        entry = self._log(start, ep["max"], end - start, result)
+        if analyse:
+            entry["ai"] = "analyse…"
+            if not self.analyzer.submit(self._ai_frames(ep), eid=eid,
+                                        on_result=lambda v, e=entry: self._ai_logged(e, v)):
+                entry["ai"] = ""
+                if eid:
+                    self.storage.set_ai_result(eid, "off")
 
-    def _log(self, start: float, size: float, duration: float, result: str):
+    def _ai_logged(self, entry: dict, verdict):
+        """Ajoute le verdict de MegaDetector au journal des détections."""
         with self._lock:
-            self.log.appendleft({"time": start, "size": round(size, 1),
-                                 "duration": round(duration, 1), "result": result,
-                                 "label": RESULTS[result]})
+            entry["ai"] = "analyse impossible" if verdict is None else \
+                f"{AI_TEXT[verdict['label']]} ({verdict['conf']:.2f})"
+
+    def _log(self, start: float, size: float, duration: float, result: str) -> dict:
+        entry = {"time": start, "size": round(size, 1), "duration": round(duration, 1),
+                 "result": result, "label": RESULTS[result], "ai": ""}
+        with self._lock:
+            self.log.appendleft(entry)
+        return entry

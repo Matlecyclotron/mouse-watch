@@ -43,6 +43,23 @@
     return `Nuit du ${first} au ${f(b)} ${month(b)} ${b.getFullYear()}`;
   }
 
+  // Un jour va de minuit à minuit.
+  function dayKey(ts) {
+    const d = new Date(ts * 1000);
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+  function dayLabel(key) {
+    const [y, m, day] = key.split("-").map(Number);
+    const label = new Date(y, m - 1, day).toLocaleDateString("fr-FR",
+      { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    return label.charAt(0).toUpperCase() + label.slice(1);
+  }
+  // Regroupement selon la période étudiée (activity.period dans config.yaml)
+  const byNight = () => (window.RTSPWEB || {}).period === "night";
+  const groupKey = ts => (byNight() ? nightKey(ts) : dayKey(ts));
+  const groupLabel = key => (byNight() ? nightLabel(key) : dayLabel(key));
+  const unitWord = () => (byNight() ? "nuit" : "jour");
+
   function updateHeader(status) {
     const pill = document.getElementById("nas-pill");
     if (pill) {
@@ -71,6 +88,7 @@
     }
   }
 
-  window.RW = { api, fmtTime, fmtNumber, nightKey, nightLabel, poll };
+  window.RW = { api, fmtTime, fmtNumber, nightKey, nightLabel, dayKey, dayLabel,
+                groupKey, groupLabel, unitWord, poll };
   document.addEventListener("DOMContentLoaded", () => { poll(); setInterval(poll, 4000); });
 })();

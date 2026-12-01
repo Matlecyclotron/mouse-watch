@@ -1,5 +1,44 @@
 # Historique des versions
 
+## 6.0.0 — 2026-12-01
+
+Généralisation à toute la faune sauvage et tri automatique des passages.
+
+- Tri automatique par MegaDetector (MDv1000, modèles « redwood » et
+  « cedar ») : chaque passage est analysé sur trois images ; s'il n'y voit
+  ni animal, ni personne, ni véhicule, il est classé « fausse alerte » et
+  masqué (réglable : masquer, supprimer ou garder). Pour un animal, la
+  photo retenue devient l'image où il est le mieux vu, et son cadre
+  s'affiche dans la visionneuse. Un marquage fait par l'utilisateur n'est
+  jamais modifié.
+- Le modèle tourne dans un processus séparé, à priorité basse, avec son
+  propre environnement Python (`/opt/rtsp-web/venv-ai`, PyTorch version
+  processeur) : l'application principale reste sur les paquets Debian et
+  fonctionne comme avant si ce module n'est pas installé
+  (`install.sh --sans-ia`).
+- Marquage par espèce : liste de départ des oiseaux et mammifères courants
+  des jardins, modifiable depuis la page Passages (« Nouvelle espèce… ») et
+  depuis Réglages. Raccourcis : 1 à 6 pour les espèces les plus marquées,
+  X pour fausse alerte, 0 pour non marqué. Les marquages « souris » et
+  « autre animal » des versions précédentes sont repris.
+- Page Passages : filtre par espèce, fausses alertes masquées par défaut,
+  marquage groupé vers n'importe quelle espèce, indication « analyse… »
+  sur les vignettes.
+- Période étudiée (`activity.period`) : `day` (par défaut, animaux diurnes),
+  passages regroupés par jour et situés par rapport au lever et au coucher
+  du soleil ; `night` pour les animaux nocturnes (fonctionnement des
+  versions 5).
+- Données d'activité : colonnes espèce, auteur du marquage, verdict et
+  confiance du détecteur ; feuille « Jours » (ou « Nuits ») avec le nombre
+  de passages par espèce et la température maximale ; export filtrable par
+  espèce (`retenus=<espèce>` ou `identifies`).
+- Réglages : carte « Tri automatique » (état, modèle, file d'attente, bilan),
+  colonne « Détecteur » dans le journal des détections (aussi en position
+  Observation), carte « Espèces », période étudiée dans « Données
+  d'activité ».
+- Seuils de départ adaptés aux oiseaux : taille minimale 2 %, persistance 2,
+  délai entre deux passages 20 s.
+
 ## 5.2.0 — 2026-11-21
 
 - Réglages : nouvelle carte « Données d'activité » qui rappelle les

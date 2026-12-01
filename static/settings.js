@@ -337,7 +337,9 @@
         dot.setAttribute("aria-hidden", "true");
         span.append(dot, d.label);
         td.append(span);
-        tr.append(td);
+        const ai = document.createElement("td");
+        ai.textContent = d.ai || "";
+        tr.append(td, ai);
         return tr;
       }));
       $("#det-empty").textContent = rows.length ? "" :
@@ -381,7 +383,77 @@
     $("#sto-pending").textContent = `${storage.pending} photo${storage.pending > 1 ? "s" : ""} sur le serveur`;
     $("#sto-last").textContent = storage.last_copy ? RW.fmtTime(storage.last_copy) : "—";
     showActivity(e.detail.stats);
+    showAi(e.detail.ai);
   });
+
+  /* ------------------------------------------------------------ tri automatique */
+  const ACTION_TEXT = { hide: "classé fausse alerte (masqué)", delete: "supprimé", keep: "gardé" };
+  const AI_STATE = { starting: "Chargement du modèle…", ready: "Prêt", error: "Indisponible" };
+  function showAi(ai) {
+    if (!ai) return;
+    if (!ai.enabled) {
+      $("#ai-state").textContent = "Désactivé (ai.enabled dans le fichier de configuration)";
+      ["#ai-model", "#ai-threshold", "#ai-empty", "#ai-person", "#ai-queue", "#ai-counts"]
+        .forEach(id => { $(id).textContent = "—"; });
+      return;
+    }
+    $("#ai-state").textContent = (AI_STATE[ai.state] || ai.state) + (ai.error ? ` : ${ai.error}` : "");
+    $("#ai-model").textContent = `${ai.model}` + (ai.info.torch ? ` · PyTorch ${ai.info.torch}` : "");
+    $("#ai-threshold").textContent = `${Math.round(ai.threshold * 100)} % de confiance`;
+    $("#ai-empty").textContent = `Passage ${ACTION_TEXT[ai.on_empty]}`;
+    $("#ai-person").textContent = `Passage ${ACTION_TEXT[ai.on_person]}`;
+    $("#ai-queue").textContent = `${ai.queue} passage${ai.queue > 1 ? "s" : ""}` +
+      (ai.avg_s != null ? ` · ${RW.fmtNumber(ai.avg_s)} s par passage en moyenne` : "");
+    const n = ai.counts;
+    $("#ai-counts").textContent = `depuis le démarrage : ${n.animal} animal, ${n.empty} rien vu, ` +
+      `${n.person + n.vehicle} personne ou véhicule` + (n.failed ? `, ${n.failed} échec` : "");
+  }
+
+  /* ------------------------------------------------------------ espèces */
+  async function loadSpecies() {
+    const data = await RW.api("/api/species");
+    $("#species-rows").replaceChildren(...data.species.map(sp => {
+      const tr = document.createElement("tr");
+      const name = document.createElement("td");
+      name.textContent = sp.name;
+      const group = document.createElement("span");
+      group.className = "muted small";
+      group.textContent = ` · ${Object.fromEntries(data.groups)[sp.group] || sp.group}`;
+      name.append(group);
+      const count = document.createElement("td");
+      count.className = "num";
+      count.textContent = sp.count;
+      const act = document.createElement("td");
+      if (!sp.count) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn";
+        b.textContent = "Retirer";
+        b.setAttribute("aria-label", `Retirer ${sp.name}`);
+        b.addEventListener("click", async () => {
+          try {
+            await RW.api(`/api/species/${encodeURIComponent(sp.key)}`, { method: "DELETE" });
+            $("#sp-status").textContent = `« ${sp.name} » retiré de la liste.`;
+            loadSpecies();
+          } catch (err) { $("#sp-status").textContent = err.message; }
+        });
+        act.append(b);
+      }
+      tr.append(name, count, act);
+      return tr;
+    }));
+  }
+  $("#sp-form").addEventListener("submit", async e => {
+    e.preventDefault();
+    try {
+      const sp = await RW.api("/api/species", { method: "POST",
+        body: { name: $("#sp-name").value, group: $("#sp-group").value } });
+      $("#sp-name").value = "";
+      $("#sp-status").textContent = `« ${sp.name} » ajouté.`;
+      loadSpecies();
+    } catch (err) { $("#sp-status").textContent = err.message; }
+  });
+  loadSpecies().catch(() => {});
 
   /* ------------------------------------------------------------ données d'activité */
   const MODELS = {
@@ -402,6 +474,9 @@
   function showActivity(st) {
     if (!st) return;
     const c = st.coordinates, w = st.weather;
+    $("#act-period").textContent = st.period === "night"
+      ? "Nuits (animaux nocturnes) : une ligne par nuit, de midi à midi"
+      : "Jours (animaux diurnes) : une ligne par jour, de minuit à minuit";
     $("#act-site").textContent = c ? coord(c.latitude, c.longitude, 4) : "Non renseignées : soleil, lune et météo non calculés";
     $("#act-sent").textContent = !c ? "—" : !w.enabled ? "Aucune (météo désactivée)"
       : `${coord(c.sent_latitude, c.sent_longitude, 2)} (arrondies à environ 1 km)`;

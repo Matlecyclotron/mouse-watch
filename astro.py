@@ -138,3 +138,12 @@ def night(noon_ts: float, latitude: float, longitude: float) -> dict:
     return {"sunset": sunset, "dusk": dusk, "dawn": dawn, "sunrise": sunrise,
             "moon_illumination": moon_illumination(middle),
             "moon_waxing": moon_waxing(middle)}
+
+
+def day(midnight_ts: float, latitude: float, longitude: float) -> dict:
+    """Lever et coucher du soleil du jour qui commence à `midnight_ts` (minuit
+    local). Instants Unix, ou None sous les hautes latitudes."""
+    end = midnight_ts + 86400
+    sunrise = _crossing(midnight_ts, end, latitude, longitude, SUN_HORIZON, rising=True)
+    sunset = _crossing(sunrise or midnight_ts, end, latitude, longitude, SUN_HORIZON, rising=False)
+    return {"sunrise": sunrise, "sunset": sunset}

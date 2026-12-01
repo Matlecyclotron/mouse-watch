@@ -49,18 +49,41 @@ weather:
   # une nouvelle récupération des 92 derniers jours.
   model: best_match
 
+# Période étudiée (version 6) : regroupement des passages dans la page Passages
+# et tableau « une ligne par période » des exports.
+#   day   : animaux diurnes (oiseaux) — une ligne par jour, de minuit à minuit,
+#           avec l'activité rapportée au lever et au coucher du soleil ;
+#   night : animaux nocturnes (souris, hérisson) — une ligne par nuit, de midi à midi.
+activity:
+  period: day
+
+# Tri automatique des passages par MegaDetector (version 6). Il dit s'il voit un
+# animal, une personne ou un véhicule (il ne reconnaît pas l'espèce) et écarte
+# ainsi les fausses alertes. Installé par install.sh, sauf avec l'option --sans-ia.
+# Un marquage fait par vous dans la page Passages n'est jamais modifié.
+ai:
+  enabled: true
+  # Modèle : md_v1000.0.0-redwood.pt (le plus précis, environ 4 s par image)
+  # ou md_v1000.0.0-cedar.pt (environ 4 fois plus rapide, un peu moins précis).
+  model: /var/lib/rtsp-web/models/md_v1000.0.0-redwood.pt
+  threshold: 0.2       # confiance minimale (0 à 1) ; plus bas : moins d'animaux manqués
+  frames: 3            # images analysées par passage (1 à 6)
+  threads: 2           # cœurs du processeur utilisés par l'analyse
+  on_empty: hide       # rien vu : hide (classé fausse alerte, masqué), delete ou keep
+  on_person: hide      # personne ou véhicule : hide, delete ou keep
+
 # Valeurs de départ des seuils (bouton « Rétablir les valeurs par défaut »)
 detection_defaults:
-  min_size: 4            # % de l'image
+  min_size: 2            # % de l'image (un petit oiseau en occupe peu)
   sensitivity: 6         # 1 à 10
-  persistence: 3         # images consécutives
-  cooldown: 10           # secondes entre deux passages
+  persistence: 2         # images consécutives
+  cooldown: 20           # secondes entre deux passages
 
 # Une entrée par caméra. Pour un Raspberry Pi sous MediaMTX, l'adresse est
 # rtsp://<ip-du-pi>:8554/<nom-du-chemin> (le chemin défini dans le mediamtx.yml du Pi).
 cameras:
-  - id: terrier          # minuscules, chiffres, - et _ ; sert dans les adresses et les dossiers
-    name: "Terrier"
+  - id: jardin           # minuscules, chiffres, - et _ ; sert dans les adresses et les dossiers
+    name: "Jardin"
     url: "rtsp://192.168.1.30:8554/cam"
     detection: true      # autorise la détection (position choisie dans l'interface)
 

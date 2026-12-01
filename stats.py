@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Les contributeurs de rtsp-web
 """
-Collecte des données d'activité (version 5).
+Collecte des données d'activité (versions 5 et 6).
 
   - périodes d'observation : quand chaque caméra surveillait réellement
     (position Enregistrement, analyse active) ;
   - historique daté des changements de réglages ;
   - météo horaire récupérée auprès d'Open-Meteo ;
   - éphémérides calculées localement (astro.py) ;
-  - deux tableaux prêts à l'export : une ligne par passage, une ligne par nuit.
+  - deux tableaux prêts à l'export : une ligne par passage, une ligne par jour
+    (animaux diurnes) ou par nuit (animaux nocturnes), selon activity.period.
 
 Tout est conservé dans la base SQLite du stockage (events.db).
 """
@@ -35,70 +36,136 @@ MODEL_RE = re.compile(r"^[a-z0-9_]{1,40}$")
 EXPORT_HOUR = 7                 # heure locale de la copie quotidienne sur le NAS
 MIN_OBSERVATION_H = 0.25        # en dessous, pas de taux horaire
 
-TAG_LABELS = {"": "non marqué", "mouse": "souris", "other": "autre animal",
-              "false": "fausse alerte"}
+PERIODS = ("day", "night")
+AI_LABELS = {"animal": "animal", "person": "personne", "vehicle": "véhicule", "empty": "rien"}
 
-# Colonnes des tableaux : (clé, intitulé, largeur en cm, description)
-PASSAGE_COLUMNS = [
-    ("date", "Date", 2.6, "Date du passage (heure locale du serveur)."),
-    ("heure", "Heure", 2.2, "Heure de début du passage (heure locale)."),
-    ("nuit", "Nuit du", 2.6, "Nuit à laquelle le passage est rattaché : date du soir. "
-     "Une nuit va de midi à midi ; un passage à 2 h appartient à la nuit de la veille."),
-    ("camera", "Caméra", 3.0, "Nom de la caméra."),
-    ("duree_s", "Durée (s)", 2.2, "Durée du passage, en secondes."),
-    ("taille_pct", "Taille (%)", 2.2, "Plus grande part de l'image occupée par l'objet détecté."),
-    ("marquage", "Marquage", 3.0, "Marquage fait dans la page Passages : souris, autre animal, "
-     "fausse alerte ou non marqué."),
-    ("video", "Vidéo", 1.8, "Un extrait vidéo a été enregistré."),
-    ("supprime", "Supprimé", 2.2, "La photo et la vidéo ont été supprimées ; le passage reste compté."),
-    ("periode", "Période", 2.6, "jour, crépuscule (soleil entre l'horizon et 12° dessous) ou nuit."),
-    ("h_apres_coucher", "Heures après le coucher", 3.6, "Heures écoulées depuis le coucher du "
-     "soleil de cette nuit (négatif : avant le coucher). Insensible au changement d'heure."),
-    ("h_avant_lever", "Heures avant le lever", 3.4, "Heures restantes avant le lever du soleil "
-     "(négatif : après le lever)."),
-    ("soleil_hauteur", "Soleil (°)", 2.2, "Hauteur du soleil au-dessus de l'horizon, en degrés."),
-    ("lune_eclairement", "Lune éclairée (%)", 2.8, "Part éclairée du disque lunaire "
-     "(0 : nouvelle lune, 100 : pleine lune)."),
-    ("lune_hauteur", "Lune (°)", 2.2, "Hauteur de la lune au-dessus de l'horizon, en degrés."),
-    ("lune_visible", "Lune levée", 2.4, "La lune était au-dessus de l'horizon."),
-    ("temperature", "Température (°C)", 2.8, "Température à 2 m, à l'heure du passage (Open-Meteo)."),
-    ("pluie", "Pluie (mm)", 2.2, "Précipitations pendant l'heure du passage (Open-Meteo)."),
-    ("nuages", "Nuages (%)", 2.2, "Couverture nuageuse totale (Open-Meteo)."),
-    ("vent", "Vent (km/h)", 2.4, "Vitesse du vent à 10 m (Open-Meteo)."),
-    ("humidite", "Humidité (%)", 2.6, "Humidité relative à 2 m (Open-Meteo)."),
-    ("horodatage_utc", "Horodatage UTC", 4.2, "Début du passage en temps universel (ISO 8601)."),
-    ("id", "Identifiant", 6.0, "Identifiant du passage dans l'application."),
-]
-NIGHT_COLUMNS = [
-    ("nuit", "Nuit du", 2.6, "Date du soir. La nuit va de midi à midi le lendemain."),
-    ("camera", "Caméra", 3.0, "Nom de la caméra."),
-    ("observation_h", "Observation (h)", 2.8, "Heures pendant lesquelles la caméra surveillait "
-     "(position Enregistrement, analyse active), de midi à midi. Vide : inconnu "
-     "(données antérieures à la version 5)."),
-    ("observation_nuit_h", "Observation de nuit (h)", 3.6, "Part de l'observation située entre le "
-     "coucher et le lever du soleil."),
-    ("passages", "Passages", 2.2, "Nombre de passages retenus cette nuit-là."),
-    ("passages_par_heure", "Passages par heure", 3.2, "Passages divisés par les heures d'observation "
-     "(vide si moins d'un quart d'heure d'observation). C'est le chiffre comparable d'une nuit à l'autre."),
-    ("premier_passage", "Premier passage", 2.8, "Heure locale du premier passage."),
-    ("dernier_passage", "Dernier passage", 2.8, "Heure locale du dernier passage."),
-    ("premier_apres_coucher_h", "Premier : heures après le coucher", 4.6,
-     "Délai entre le coucher du soleil et le premier passage."),
-    ("dernier_avant_lever_h", "Dernier : heures avant le lever", 4.4,
-     "Délai entre le dernier passage et le lever du soleil."),
-    ("coucher", "Coucher du soleil", 2.8, "Heure locale du coucher du soleil."),
-    ("lever", "Lever du soleil", 2.8, "Heure locale du lever du soleil, le lendemain matin."),
-    ("duree_nuit_h", "Durée de la nuit (h)", 3.2, "Du coucher au lever du soleil."),
-    ("lune_eclairement", "Lune éclairée (%)", 2.8, "Part éclairée du disque lunaire au milieu de la nuit."),
-    ("lune_phase", "Lune", 2.6, "croissante ou décroissante."),
-    ("temp_min", "Température min. (°C)", 3.2, "Température la plus basse entre le coucher et le lever."),
-    ("temp_moy", "Température moy. (°C)", 3.2, "Température moyenne entre le coucher et le lever."),
-    ("pluie", "Pluie (mm)", 2.2, "Cumul des précipitations entre le coucher et le lever."),
-    ("nuages", "Nuages moy. (%)", 2.8, "Couverture nuageuse moyenne de la nuit."),
-    ("vent", "Vent moy. (km/h)", 2.8, "Vent moyen de la nuit."),
-    ("reglages_modifies", "Réglages modifiés", 3.0, "Une zone ou un seuil de détection a été modifié "
-     "pendant cette nuit : la comparaison avec les autres nuits est à prendre avec prudence."),
-]
+# Colonnes des tableaux : (clé, intitulé, largeur en cm, description).
+# Le rattachement des passages dépend de la période étudiée (activity.period) :
+# « day » pour les animaux diurnes (oiseaux), « night » pour les nocturnes.
+
+
+def passage_columns(period: str) -> list:
+    night = period == "night"
+    cols = [
+        ("date", "Date", 2.6, "Date du passage (heure locale du serveur)."),
+        ("heure", "Heure", 2.2, "Heure de début du passage (heure locale)."),
+    ]
+    if night:
+        cols.append(("nuit", "Nuit du", 2.6, "Nuit à laquelle le passage est rattaché : date du "
+                     "soir. Une nuit va de midi à midi ; un passage à 2 h appartient à la nuit de la veille."))
+    cols += [
+        ("camera", "Caméra", 3.0, "Nom de la caméra."),
+        ("espece", "Espèce", 4.0, "Marquage du passage : espèce, « non identifié » ou "
+         "« fausse alerte »."),
+        ("marque_par", "Marqué par", 2.4, "« vous » (page Passages) ou « IA » (détecteur "
+         "automatique). Vide : passage non marqué."),
+        ("ia", "Détecteur IA", 2.6, "Verdict de MegaDetector : animal, personne, véhicule ou rien. "
+         "Vide : pas d'analyse."),
+        ("ia_confiance", "Confiance IA", 2.4, "Confiance du détecteur dans ce verdict (0 à 1)."),
+        ("duree_s", "Durée (s)", 2.2, "Durée du passage, en secondes."),
+        ("taille_pct", "Taille (%)", 2.2, "Plus grande part de l'image occupée par l'objet détecté."),
+        ("video", "Vidéo", 1.8, "Un extrait vidéo a été enregistré."),
+        ("supprime", "Supprimé", 2.2, "La photo et la vidéo ont été supprimées ; le passage reste compté."),
+        ("periode", "Période", 2.6, "jour, crépuscule (soleil entre l'horizon et 12° dessous) ou nuit."),
+    ]
+    if night:
+        cols += [
+            ("h_apres_coucher", "Heures après le coucher", 3.6, "Heures écoulées depuis le coucher "
+             "du soleil de cette nuit (négatif : avant le coucher). Insensible au changement d'heure."),
+            ("h_avant_lever", "Heures avant le lever", 3.4, "Heures restantes avant le lever du "
+             "soleil (négatif : après le lever)."),
+        ]
+    else:
+        cols += [
+            ("h_apres_lever", "Heures après le lever", 3.4, "Heures écoulées depuis le lever du "
+             "soleil ce jour-là (négatif : avant le lever). Insensible au changement d'heure."),
+            ("h_avant_coucher", "Heures avant le coucher", 3.6, "Heures restantes avant le coucher "
+             "du soleil (négatif : après le coucher)."),
+        ]
+    cols += [
+        ("soleil_hauteur", "Soleil (°)", 2.2, "Hauteur du soleil au-dessus de l'horizon, en degrés."),
+        ("lune_eclairement", "Lune éclairée (%)", 2.8, "Part éclairée du disque lunaire "
+         "(0 : nouvelle lune, 100 : pleine lune)."),
+        ("lune_hauteur", "Lune (°)", 2.2, "Hauteur de la lune au-dessus de l'horizon, en degrés."),
+        ("lune_visible", "Lune levée", 2.4, "La lune était au-dessus de l'horizon."),
+        ("temperature", "Température (°C)", 2.8, "Température à 2 m, à l'heure du passage (Open-Meteo)."),
+        ("pluie", "Pluie (mm)", 2.2, "Précipitations pendant l'heure du passage (Open-Meteo)."),
+        ("nuages", "Nuages (%)", 2.2, "Couverture nuageuse totale (Open-Meteo)."),
+        ("vent", "Vent (km/h)", 2.4, "Vitesse du vent à 10 m (Open-Meteo)."),
+        ("humidite", "Humidité (%)", 2.6, "Humidité relative à 2 m (Open-Meteo)."),
+        ("horodatage_utc", "Horodatage UTC", 4.2, "Début du passage en temps universel (ISO 8601)."),
+        ("id", "Identifiant", 6.0, "Identifiant du passage dans l'application."),
+    ]
+    return cols
+
+
+def unit_columns(period: str) -> list:
+    if period == "night":
+        return [
+            ("nuit", "Nuit du", 2.6, "Date du soir. La nuit va de midi à midi le lendemain."),
+            ("camera", "Caméra", 3.0, "Nom de la caméra."),
+            ("observation_h", "Observation (h)", 2.8, "Heures pendant lesquelles la caméra "
+             "surveillait (position Enregistrement, analyse active), de midi à midi. Vide : inconnu "
+             "(données antérieures à la version 5)."),
+            ("observation_active_h", "Observation de nuit (h)", 3.6, "Part de l'observation située "
+             "entre le coucher et le lever du soleil."),
+            ("passages", "Passages", 2.2, "Nombre de passages retenus cette nuit-là."),
+            ("passages_par_heure", "Passages par heure", 3.2, "Passages divisés par les heures "
+             "d'observation (vide si moins d'un quart d'heure d'observation). C'est le chiffre "
+             "comparable d'une nuit à l'autre."),
+            ("especes", "Espèces", 6.0, "Nombre de passages par espèce marquée."),
+            ("premier_passage", "Premier passage", 2.8, "Heure locale du premier passage."),
+            ("dernier_passage", "Dernier passage", 2.8, "Heure locale du dernier passage."),
+            ("premier_relatif_h", "Premier : heures après le coucher", 4.6,
+             "Délai entre le coucher du soleil et le premier passage."),
+            ("dernier_relatif_h", "Dernier : heures avant le lever", 4.4,
+             "Délai entre le dernier passage et le lever du soleil."),
+            ("coucher", "Coucher du soleil", 2.8, "Heure locale du coucher du soleil."),
+            ("lever", "Lever du soleil", 2.8, "Heure locale du lever du soleil, le lendemain matin."),
+            ("duree_active_h", "Durée de la nuit (h)", 3.2, "Du coucher au lever du soleil."),
+            ("lune_eclairement", "Lune éclairée (%)", 2.8, "Part éclairée du disque lunaire au "
+             "milieu de la nuit."),
+            ("lune_phase", "Lune", 2.6, "croissante ou décroissante."),
+            ("temp_min", "Température min. (°C)", 3.2, "Température la plus basse entre le coucher "
+             "et le lever."),
+            ("temp_moy", "Température moy. (°C)", 3.2, "Température moyenne entre le coucher et le lever."),
+            ("pluie", "Pluie (mm)", 2.2, "Cumul des précipitations entre le coucher et le lever."),
+            ("nuages", "Nuages moy. (%)", 2.8, "Couverture nuageuse moyenne de la nuit."),
+            ("vent", "Vent moy. (km/h)", 2.8, "Vent moyen de la nuit."),
+            ("reglages_modifies", "Réglages modifiés", 3.0, "Une zone ou un seuil de détection a été "
+             "modifié pendant cette nuit : la comparaison avec les autres nuits est à prendre avec prudence."),
+        ]
+    return [
+        ("jour", "Jour", 2.6, "Date du jour (de minuit à minuit, heure locale)."),
+        ("camera", "Caméra", 3.0, "Nom de la caméra."),
+        ("observation_h", "Observation (h)", 2.8, "Heures pendant lesquelles la caméra surveillait "
+         "(position Enregistrement, analyse active), de minuit à minuit. Vide : inconnu "
+         "(données antérieures à la version 5)."),
+        ("observation_active_h", "Observation de jour (h)", 3.6, "Part de l'observation située "
+         "entre le lever et le coucher du soleil."),
+        ("passages", "Passages", 2.2, "Nombre de passages retenus ce jour-là."),
+        ("passages_par_heure", "Passages par heure", 3.2, "Passages divisés par les heures "
+         "d'observation (vide si moins d'un quart d'heure d'observation). C'est le chiffre "
+         "comparable d'un jour à l'autre."),
+        ("especes", "Espèces", 6.0, "Nombre de passages par espèce marquée."),
+        ("premier_passage", "Premier passage", 2.8, "Heure locale du premier passage."),
+        ("dernier_passage", "Dernier passage", 2.8, "Heure locale du dernier passage."),
+        ("premier_relatif_h", "Premier : heures après le lever", 4.4,
+         "Délai entre le lever du soleil et le premier passage."),
+        ("dernier_relatif_h", "Dernier : heures avant le coucher", 4.6,
+         "Délai entre le dernier passage et le coucher du soleil."),
+        ("lever", "Lever du soleil", 2.8, "Heure locale du lever du soleil."),
+        ("coucher", "Coucher du soleil", 2.8, "Heure locale du coucher du soleil."),
+        ("duree_active_h", "Durée du jour (h)", 3.0, "Du lever au coucher du soleil."),
+        ("temp_min", "Température min. (°C)", 3.2, "Température la plus basse entre le lever et le coucher."),
+        ("temp_max", "Température max. (°C)", 3.2, "Température la plus haute entre le lever et le coucher."),
+        ("temp_moy", "Température moy. (°C)", 3.2, "Température moyenne entre le lever et le coucher."),
+        ("pluie", "Pluie (mm)", 2.2, "Cumul des précipitations entre le lever et le coucher."),
+        ("nuages", "Nuages moy. (%)", 2.8, "Couverture nuageuse moyenne de la journée."),
+        ("vent", "Vent moy. (km/h)", 2.8, "Vent moyen de la journée."),
+        ("reglages_modifies", "Réglages modifiés", 3.0, "Une zone ou un seuil de détection a été "
+         "modifié ce jour-là : la comparaison avec les autres jours est à prendre avec prudence."),
+    ]
 
 
 def night_noon(ts: float) -> dt.datetime:
@@ -106,6 +173,12 @@ def night_noon(ts: float) -> dt.datetime:
     local = dt.datetime.fromtimestamp(ts)
     day = local.date() if local.hour >= 12 else local.date() - dt.timedelta(days=1)
     return dt.datetime(day.year, day.month, day.day, 12)
+
+
+def day_start(ts: float) -> dt.datetime:
+    """Minuit local qui ouvre le jour contenant l'instant ts."""
+    d = dt.datetime.fromtimestamp(ts).date()
+    return dt.datetime(d.year, d.month, d.day)
 
 
 def _local_time(ts):
@@ -119,7 +192,8 @@ def _round(value, digits=1):
 class Stats(threading.Thread):
 
     def __init__(self, storage, settings, detectors: dict, camera_names: dict,
-                 site: dict = None, weather: dict = None):
+                 site: dict = None, weather: dict = None, period: str = "day",
+                 species=None):
         super().__init__(daemon=True, name="stats")
         self.storage = storage
         self.settings = settings
@@ -136,6 +210,11 @@ class Stats(threading.Thread):
                         self.weather_model)
             self.weather_model = "best_match"
         self.weather_error = ""
+        if period not in PERIODS:
+            log.warning("période d'activité « %s » inconnue : « day » utilisée", period)
+            period = "day"
+        self.period = period
+        self.species = species                 # SpeciesStore : noms des espèces
         self._open = {}                       # caméra -> ligne d'observation en cours
         self._snapshots = {cid: settings.get(cid) for cid in detectors}
         sql = storage._sql
@@ -279,105 +358,173 @@ class Stats(threading.Thread):
         rows = self.storage._sql("SELECT * FROM weather WHERE hour>=? AND hour<=?",
                                  (int(a // 3600) * 3600, int(b // 3600) * 3600 + 3600), fetch=True)
         if not rows:
-            return {"temp_min": None, "temp_moy": None, "pluie": None, "nuages": None, "vent": None}
+            return {"temp_min": None, "temp_max": None, "temp_moy": None, "pluie": None,
+                    "nuages": None, "vent": None}
         col = lambda i: [r[i] for r in rows if r[i] is not None]
         mean = lambda v: sum(v) / len(v) if v else None
         rain = [r[3] for r in rows[1:] if r[3] is not None]     # cumuls des heures de la nuit
-        return {"temp_min": _round(min(col(1), default=None)), "temp_moy": _round(mean(col(1))),
+        return {"temp_min": _round(min(col(1), default=None)),
+                "temp_max": _round(max(col(1), default=None)), "temp_moy": _round(mean(col(1))),
                 "pluie": _round(sum(rain)) if rain else None,
                 "nuages": _round(mean(col(4)), 0), "vent": _round(mean(col(5)))}
 
     # --------------------------------------------------------------- tableaux
-    def _events(self, since=None, until=None, camera=None, confirmed=False) -> list:
+    @property
+    def unit_name(self) -> str:
+        return "nuit" if self.period == "night" else "jour"
+
+    def passage_columns(self) -> list:
+        return passage_columns(self.period)
+
+    def unit_columns(self) -> list:
+        return unit_columns(self.period)
+
+    def _unit_start(self, ts: float) -> dt.datetime:
+        return night_noon(ts) if self.period == "night" else day_start(ts)
+
+    def _unit_sun(self, start: dt.datetime) -> dict:
+        """Début et fin de la période d'activité (coucher/lever ou lever/coucher)
+        de l'unité qui commence à `start`, plus les repères lunaires de la nuit."""
+        if not self.has_site:
+            return {}
+        if self.period == "night":
+            n = astro.night(start.timestamp(), self.lat, self.lon)
+            return {"begin": n["sunset"], "end": n["sunrise"], "moon": n}
+        d = astro.day(start.timestamp(), self.lat, self.lon)
+        return {"begin": d["sunrise"], "end": d["sunset"]}
+
+    def _species_names(self) -> dict:
+        names = self.species.names() if self.species else {}
+        names[""] = "non identifié"
+        names["false"] = "fausse alerte"
+        return names
+
+    def _events(self, since=None, until=None, camera=None, species=None) -> list:
+        """Passages retenus : hors fausses alertes ; species = « * » pour les seuls
+        passages identifiés, ou la clé d'une espèce."""
         events = self.storage.list_events(camera=camera, since=since, before=until,
                                           limit=100000, include_deleted=True)
-        keep = (lambda e: e["tag"] == "mouse") if confirmed else (lambda e: e["tag"] != "false")
+        if species == "*":
+            keep = lambda e: e["tag"] not in ("", "false")
+        elif species:
+            keep = lambda e: e["tag"] == species
+        else:
+            keep = lambda e: e["tag"] != "false"
         return sorted((e for e in events if keep(e)), key=lambda e: e["start"])
 
-    def passages(self, since=None, until=None, camera=None, confirmed=False) -> list:
-        rows, nights = [], {}
-        for ev in self._events(since, until, camera, confirmed):
+    def passages(self, since=None, until=None, camera=None, species=None) -> list:
+        rows, units = [], {}
+        names = self._species_names()
+        night = self.period == "night"
+        for ev in self._events(since, until, camera, species):
             ts = ev["start"]
             local = dt.datetime.fromtimestamp(ts)
-            noon = night_noon(ts)
+            ai = ev["ai"]
             row = {
                 "date": local.date(), "heure": local.time().replace(microsecond=0),
-                "nuit": noon.date(), "camera": self.names.get(ev["camera"], ev["camera"]),
+                "camera": self.names.get(ev["camera"], ev["camera"]),
+                "espece": names.get(ev["tag"], ev["tag"]),
+                "marque_par": {"user": "vous", "ai": "IA"}.get(ev["tag_source"], ""),
+                "ia": AI_LABELS.get(ai["label"], "") if ai["state"] == "done" else "",
+                "ia_confiance": ai["conf"] if ai["state"] == "done" and ai["label"] else None,
                 "duree_s": ev["duration"], "taille_pct": ev["size"],
-                "marquage": TAG_LABELS.get(ev["tag"], ev["tag"]),
                 "video": "oui" if ev["clip_state"] == "ok" else "non",
                 "supprime": "oui" if ev["deleted"] else "non",
                 "horodatage_utc": dt.datetime.fromtimestamp(ts, dt.timezone.utc)
                                     .strftime("%Y-%m-%dT%H:%M:%SZ"),
                 "id": ev["id"],
             }
+            if night:
+                row["nuit"] = night_noon(ts).date()
             if self.has_site:
-                if noon not in nights:
-                    nights[noon] = astro.night(noon.timestamp(), self.lat, self.lon)
-                n = nights[noon]
+                start = self._unit_start(ts)
+                if start not in units:
+                    units[start] = self._unit_sun(start)
+                sun = units[start]
+                rel_begin = _round((ts - sun["begin"]) / 3600, 2) if sun["begin"] else None
+                rel_end = _round((sun["end"] - ts) / 3600, 2) if sun["end"] else None
                 moon_alt = astro.moon_altitude(ts, self.lat, self.lon)
                 row.update({
                     "periode": astro.period(ts, self.lat, self.lon),
-                    "h_apres_coucher": _round((ts - n["sunset"]) / 3600, 2) if n["sunset"] else None,
-                    "h_avant_lever": _round((n["sunrise"] - ts) / 3600, 2) if n["sunrise"] else None,
                     "soleil_hauteur": _round(astro.sun_altitude(ts, self.lat, self.lon)),
                     "lune_eclairement": _round(astro.moon_illumination(ts), 0),
                     "lune_hauteur": _round(moon_alt),
                     "lune_visible": "oui" if moon_alt > 0 else "non",
                 })
+                if night:
+                    row.update({"h_apres_coucher": rel_begin, "h_avant_lever": rel_end})
+                else:
+                    row.update({"h_apres_lever": rel_begin, "h_avant_coucher": rel_end})
             row.update(self._weather_at(ts))
             rows.append(row)
         return rows
 
-    def nights(self, since=None, until=None, camera=None, confirmed=False) -> list:
-        events = self._events(since, until, camera, confirmed)
+    def units(self, since=None, until=None, camera=None, species=None) -> list:
+        """Une ligne par jour (ou par nuit) et par caméra."""
+        events = self._events(since, until, camera, species)
+        names = self._species_names()
         cameras = [camera] if camera else list(self.names)
         first = self.storage._sql("SELECT MIN(start) FROM observation", fetch=True)[0][0]
         known = [t for t in (first, events[0]["start"] if events else None) if t]
         if not known:
             return []
-        begin = night_noon(max(min(known), since or 0))
+        start = self._unit_start(max(min(known), since or 0))
         last = min(until or time.time(), time.time())
-        by_night = {}
+        by_unit = {}
         for ev in events:
-            by_night.setdefault((night_noon(ev["start"]), ev["camera"]), []).append(ev["start"])
+            by_unit.setdefault((self._unit_start(ev["start"]), ev["camera"]), []).append(ev)
 
-        rows, noon = [], begin
-        while noon.timestamp() <= last:
-            a, b = noon.timestamp(), noon.timestamp() + 86400
-            n = astro.night(a, self.lat, self.lon) if self.has_site else {}
-            sunset, sunrise = n.get("sunset"), n.get("sunrise")
-            meteo = self._weather_between(sunset, sunrise) if sunset and sunrise else {}
+        rows = []
+        while start.timestamp() <= last:
+            nxt = start + dt.timedelta(days=1)
+            if self.period == "day":
+                nxt = dt.datetime(nxt.year, nxt.month, nxt.day)     # minuit, même au changement d'heure
+            a, b = start.timestamp(), nxt.timestamp()
+            sun = self._unit_sun(start)
+            begin, end = sun.get("begin"), sun.get("end")
+            meteo = self._weather_between(begin, end) if begin and end else {}
             for cid in cameras:
-                times = by_night.get((noon, cid), [])
+                evs = by_unit.get((start, cid), [])
+                times = [e["start"] for e in evs]
                 observed = self._observed(cid, a, b)
                 if not times and not observed:
-                    continue                      # ni passage ni observation : nuit non listée
+                    continue                      # ni passage ni observation : non listé
                 hours = observed / 3600 if observed is not None else None
+                counts = {}
+                for e in evs:
+                    label = names.get(e["tag"], e["tag"])
+                    counts[label] = counts.get(label, 0) + 1
                 row = {
-                    "nuit": noon.date(), "camera": self.names.get(cid, cid),
+                    self.unit_name: start.date(), "camera": self.names.get(cid, cid),
                     "observation_h": _round(hours, 2),
                     "passages": len(times),
                     "passages_par_heure": _round(len(times) / hours, 2)
                                           if hours and hours >= MIN_OBSERVATION_H else None,
+                    "especes": " ; ".join(f"{k} : {v}" for k, v in
+                                          sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))),
                     "premier_passage": _local_time(times[0]) if times else None,
                     "dernier_passage": _local_time(times[-1]) if times else None,
                     "reglages_modifies": "oui" if self._detection_changed(cid, a, b) else "non",
                 }
-                if sunset and sunrise:
-                    night_obs = self._observed(cid, sunset, sunrise)
+                if begin and end:
+                    active = self._observed(cid, begin, end)
                     row.update({
-                        "observation_nuit_h": _round(night_obs / 3600, 2) if night_obs is not None else None,
-                        "premier_apres_coucher_h": _round((times[0] - sunset) / 3600, 2) if times else None,
-                        "dernier_avant_lever_h": _round((sunrise - times[-1]) / 3600, 2) if times else None,
-                        "coucher": _local_time(sunset), "lever": _local_time(sunrise),
-                        "duree_nuit_h": _round((sunrise - sunset) / 3600, 2),
-                        "lune_eclairement": _round(n["moon_illumination"], 0),
-                        "lune_phase": "croissante" if n["moon_waxing"] else "décroissante",
+                        "observation_active_h": _round(active / 3600, 2) if active is not None else None,
+                        "premier_relatif_h": _round((times[0] - begin) / 3600, 2) if times else None,
+                        "dernier_relatif_h": _round((end - times[-1]) / 3600, 2) if times else None,
+                        "coucher": _local_time(begin if self.period == "night" else end),
+                        "lever": _local_time(end if self.period == "night" else begin),
+                        "duree_active_h": _round((end - begin) / 3600, 2),
                     })
+                    moon = sun.get("moon")
+                    if moon:
+                        row.update({
+                            "lune_eclairement": _round(moon["moon_illumination"], 0),
+                            "lune_phase": "croissante" if moon["moon_waxing"] else "décroissante",
+                        })
                 row.update(meteo)
                 rows.append(row)
-            noon += dt.timedelta(days=1)
+            start = nxt
         return rows
 
     # ------------------------------------------------------------------- état
@@ -400,6 +547,7 @@ class Stats(threading.Thread):
                         "grid": json.loads(grid) if grid else None,
                         "error": self.weather_error},
             "nas_export": self._meta("nas_export_day"),
+            "period": self.period,
         }
 
     # ------------------------------------------------------------ tâche de fond

@@ -1,12 +1,17 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
    Copyright (C) 2026 Les contributeurs de rtsp-web */
-/* Page Passages : photos classées par nuit. */
+/* Page Passages : photos classées par jour (ou par nuit), marquage par espèce. */
 (() => {
   const PAGE = 200;
   const nightsBox = document.getElementById("nights");
   const filter = document.getElementById("camera-filter");
   const tagFilter = document.getElementById("tag-filter");
-  const TAG_LABELS = { mouse: "Souris", other: "Autre animal", false: "Fausse alerte" };
+  const SPECIAL = { "": "Non marqué", false: "Fausse alerte" };
+  const AI_TEXT = { animal: "animal", person: "personne", vehicle: "véhicule", empty: "rien vu" };
+  let species = [];                        // [{key, name, group, count}]
+  let groups = [];                         // [[clé de groupe, intitulé], …]
+  let names = { ...SPECIAL };              // clé -> nom affiché
+  let quick = [];                          // espèces des touches 1 à 6
   const moreBtn = document.getElementById("more");
   const dialog = document.getElementById("viewer");
   const video = document.getElementById("viewer-video");
@@ -14,6 +19,7 @@
   const switcher = document.getElementById("viewer-switch");
   const BATCH_MAX = 500;
   let events = [];
+  let loaded = false;
   let current = null;
   let selecting = false;
   const selected = new Set();
@@ -37,8 +43,13 @@
     media.append(img);
     if (ev.tag) {
       const tag = document.createElement("span");
-      tag.className = "tag-badge";
-      tag.textContent = TAG_LABELS[ev.tag];
+      tag.className = "tag-badge" + (ev.tag_source === "ai" ? " ai" : "");
+      tag.textContent = (names[ev.tag] || ev.tag) + (ev.tag_source === "ai" ? " (auto)" : "");
+      media.append(tag);
+    } else if (ev.ai.state === "pending") {
+      const tag = document.createElement("span");
+      tag.className = "ai-badge";
+      tag.textContent = "analyse…";
       media.append(tag);
     }
     if (ev.clip_state === "ok") {
@@ -68,7 +79,7 @@
   function render() {
     const groups = new Map();
     for (const ev of events) {
-      const key = RW.nightKey(ev.start);
+      const key = RW.groupKey(ev.start);
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(ev);
     }
@@ -79,7 +90,7 @@
       const head = document.createElement("div");
       head.className = "row";
       const h2 = document.createElement("h2");
-      h2.textContent = RW.nightLabel(key);
+      h2.textContent = RW.groupLabel(key);
       const count = document.createElement("span");
       count.className = "muted small";
       count.textContent = `${list.length} passage${list.length > 1 ? "s" : ""}`;
@@ -94,7 +105,7 @@
         list.forEach(ev => (nightBox.checked ? selected.add(ev.id) : selected.delete(ev.id)));
         refreshSelection();
       });
-      nightLabel.append(nightBox, "Toute la nuit");
+      nightLabel.append(nightBox, RW.unitWord() === "nuit" ? "Toute la nuit" : "Toute la journée");
       head.append(h2, count, nightLabel);
       const grid = document.createElement("div");
       grid.className = "thumbs";
@@ -211,7 +222,6 @@
     }
   }
 
-  const TAG_NAMES = { mouse: "souris", other: "autre animal", false: "fausse alerte", none: "non marqué" };
   async function tagSelection(choice) {
     const ids = [...selected];
     const tag = choice === "none" ? "" : choice;
@@ -220,11 +230,11 @@
     try {
       const res = await RW.api("/api/events/tag", { method: "POST", body: { ids, tag } });
       const done = new Set(res.tagged);
-      events.forEach(e => { if (done.has(e.id)) e.tag = tag; });
+      events.forEach(e => { if (done.has(e.id)) { e.tag = tag; e.tag_source = tag ? "user" : ""; } });
       // Avec un filtre de marquage actif, les passages qui n'y répondent plus disparaissent
-      const wanted = tagFilter.value === "none" ? "" : tagFilter.value;
-      if (tagFilter.value) events = events.filter(e => e.tag === wanted);
-      status.textContent = `${plural(res.tagged.length, "passage")} marqué${res.tagged.length > 1 ? "s" : ""} « ${TAG_NAMES[choice]} ».`;
+      events = events.filter(matchesFilter);
+      status.textContent = `${plural(res.tagged.length, "passage")} marqué${res.tagged.length > 1 ? "s" : ""} « ${(names[tag] || tag).toLowerCase()} ».`;
+      loadSpecies();
       refreshSelection();
     } catch (err) {
       status.textContent = `Marquage impossible : ${err.message}`;
@@ -260,11 +270,12 @@
     if (!reset && events.length) params.set("before", events[events.length - 1].start);
     const batch = await RW.api(`/api/events?${params}`);
     events = reset ? batch : events.concat(batch);
+    loaded = true;
     moreBtn.hidden = batch.length < PAGE;
     render();
-    // Extraits encore en préparation : rafraîchir la liste un peu plus tard
+    // Extraits ou analyses en cours : rafraîchir la liste un peu plus tard
     clearTimeout(refreshTimer);
-    if (events.some(ev => ev.clip_state === "pending")) {
+    if (events.some(ev => ev.clip_state === "pending" || ev.ai.state === "pending")) {
       refreshTimer = setTimeout(() => { if (!dialog.open && !selecting) load(); }, 8000);
     }
   }
@@ -274,7 +285,8 @@
     const hasClip = current?.clip_state === "ok";
     which = hasClip ? which : "photo";
     video.hidden = which !== "video";
-    photo.hidden = which !== "photo";
+    photoWrap.hidden = which !== "photo";
+    drawBoxes();
     if (which === "video") video.play().catch(() => {}); else video.pause();
     switcher.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.show === which)));
   }
@@ -298,6 +310,7 @@
     document.getElementById("viewer-info").textContent =
       `Durée ${RW.fmtNumber(ev.duration)} s · taille ${RW.fmtNumber(ev.size)} % de l'image` +
       clipNote + (ev.location === "pending" ? " · en attente de copie sur le NAS" : "");
+    showAi(ev);
     document.getElementById("viewer-download").href = `/api/events/${ev.id}/photo?download=1`;
     showTag();
     const i = events.indexOf(ev);
@@ -307,16 +320,86 @@
     show(hasClip ? "video" : "photo");
   }
 
-  /* ---------- Marquage : souris, autre animal, fausse alerte ---------- */
+  /* ---------- Espèces ---------- */
+  const quickBox = document.getElementById("viewer-quick");
+  const speciesSelect = document.getElementById("viewer-species");
   const tagButtons = document.querySelectorAll("#viewer-tags button");
-  function showTag() {
-    tagButtons.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.tag === (current?.tag || ""))));
+  const newForm = document.getElementById("new-species");
+
+  function optgroups(select, { keep }) {
+    // Conserve les options fixes (les « keep » premières), remplace les groupes d'espèces
+    while (select.children.length > keep) select.lastElementChild.remove();
+    for (const [g, label] of groups) {
+      const list = species.filter(sp => sp.group === g);
+      if (!list.length) continue;
+      const og = document.createElement("optgroup");
+      og.label = label;
+      list.forEach(sp => og.append(new Option(sp.name, sp.key)));
+      select.append(og);
+    }
   }
+
+  async function loadSpecies() {
+    const data = await RW.api("/api/species");
+    species = data.species;
+    groups = data.groups;
+    names = { ...SPECIAL };
+    species.forEach(sp => { names[sp.key] = sp.name; });
+    // Touches 1 à 6 : les espèces les plus marquées, complétées par l'ordre de la liste
+    quick = [...species].sort((a, b) => b.count - a.count || a.rank - b.rank)
+      .filter(sp => sp.count > 0).slice(0, 6);
+    for (const sp of [...species].sort((a, b) => a.rank - b.rank)) {
+      if (quick.length >= 6) break;
+      if (!quick.includes(sp)) quick.push(sp);
+    }
+    const filterValue = tagFilter.value;
+    optgroups(tagFilter, { keep: 4 });
+    tagFilter.value = filterValue;
+    optgroups(document.getElementById("sel-tag"), { keep: 3 });
+    speciesSelect.replaceChildren(new Option("Autre espèce…", ""));
+    optgroups(speciesSelect, { keep: 1 });
+    speciesSelect.append(new Option("＋ Nouvelle espèce…", "__new"));
+    quickBox.replaceChildren(...quick.map((sp, i) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.dataset.tag = sp.key;
+      b.title = `Touche ${i + 1}`;
+      b.append(sp.name);
+      const k = document.createElement("span");
+      k.className = "key";
+      k.textContent = i + 1;
+      b.append(k);
+      b.addEventListener("click", () => setTag(sp.key));
+      return b;
+    }));
+    const keep = document.getElementById("ex-keep");
+    const keepValue = keep.value;
+    optgroups(keep, { keep: 2 });
+    keep.value = keepValue;
+    if (current) showTag();
+    if (loaded) render();
+  }
+
+  function showTag() {
+    const tag = current?.tag || "";
+    tagButtons.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.tag === tag)));
+    quickBox.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.tag === tag)));
+    speciesSelect.value = quick.some(sp => sp.key === tag) || tag in SPECIAL ? "" : tag;
+  }
+
+  const matchesFilter = ev => {
+    const f = tagFilter.value;
+    if (!f) return true;
+    if (f === "notfalse") return ev.tag !== "false";
+    return ev.tag === (f === "none" ? "" : f);
+  };
+
   async function setTag(tag) {
     if (!current) return;
     try {
       await RW.api(`/api/events/${current.id}/tag`, { method: "PUT", body: { tag } });
       current.tag = tag;
+      current.tag_source = tag ? "user" : "";
       showTag();
       render();
     } catch (err) {
@@ -324,6 +407,87 @@
     }
   }
   tagButtons.forEach(b => b.addEventListener("click", () => setTag(b.dataset.tag)));
+  speciesSelect.addEventListener("change", () => {
+    const v = speciesSelect.value;
+    if (v === "__new") {
+      newForm.hidden = false;
+      document.getElementById("new-species-status").textContent = "";
+      document.getElementById("new-species-name").focus();
+      showTag();
+    } else if (v) {
+      setTag(v);
+    }
+  });
+  newForm.addEventListener("submit", async e => {
+    e.preventDefault();
+    const name = document.getElementById("new-species-name").value.trim();
+    const group = document.getElementById("new-species-group").value;
+    try {
+      const sp = await RW.api("/api/species", { method: "POST", body: { name, group } });
+      newForm.hidden = true;
+      document.getElementById("new-species-name").value = "";
+      await loadSpecies();
+      await setTag(sp.key);
+      loadSpecies();
+    } catch (err) {
+      document.getElementById("new-species-status").textContent = err.message;
+    }
+  });
+  document.getElementById("new-species-cancel").addEventListener("click", () => { newForm.hidden = true; });
+
+  /* ---------- Verdict du détecteur automatique (MegaDetector) ---------- */
+  const photoWrap = document.getElementById("viewer-photo");
+  const boxesEl = document.getElementById("viewer-boxes");
+  const boxesToggle = document.getElementById("viewer-boxes-toggle");
+  const pct = v => `${Math.round(v * 100)} %`;
+
+  function showAi(ev) {
+    const chip = document.getElementById("viewer-ai");
+    const ai = ev.ai;
+    chip.className = "ai-chip";
+    if (ai.state === "pending") {
+      chip.textContent = "Détecteur : analyse en cours…";
+    } else if (ai.state === "failed") {
+      chip.textContent = "Détecteur : analyse impossible";
+    } else if (ai.state === "done") {
+      chip.classList.add(ai.label);
+      chip.textContent = ai.label === "empty"
+        ? "Détecteur : rien vu"
+        : `Détecteur : ${AI_TEXT[ai.label]} (${pct(ai.conf)})`;
+      if (ev.tag_source === "ai") chip.textContent += " → classé fausse alerte";
+    }
+    chip.hidden = !ai.state || ai.state === "off";
+    boxesToggle.hidden = !(ai.detections || []).length;
+    drawBoxes();
+  }
+
+  function drawBoxes() {
+    const dets = current?.ai?.detections || [];
+    boxesEl.hidden = boxesToggle.getAttribute("aria-pressed") !== "true" || photoWrap.hidden;
+    if (!dets.length || !photo.naturalWidth) { boxesEl.replaceChildren(); return; }
+    // Zone réellement occupée par l'image (object-fit: contain)
+    const W = photo.clientWidth, H = photo.clientHeight;
+    const scale = Math.min(W / photo.naturalWidth, H / photo.naturalHeight);
+    const w = photo.naturalWidth * scale, h = photo.naturalHeight * scale;
+    const ox = (W - w) / 2, oy = (H - h) / 2;
+    boxesEl.replaceChildren(...dets.map(d => {
+      const [x, y, bw, bh] = d.bbox;
+      const box = document.createElement("div");
+      box.className = `box ${d.category}`;
+      Object.assign(box.style, { left: `${ox + x * w}px`, top: `${oy + y * h}px`,
+                                 width: `${bw * w}px`, height: `${bh * h}px` });
+      const label = document.createElement("span");
+      label.textContent = `${AI_TEXT[d.category] || d.category} ${pct(d.conf)}`;
+      box.append(label);
+      return box;
+    }));
+  }
+  photo.addEventListener("load", drawBoxes);
+  window.addEventListener("resize", drawBoxes);
+  boxesToggle.addEventListener("click", () => {
+    boxesToggle.setAttribute("aria-pressed", String(boxesToggle.getAttribute("aria-pressed") !== "true"));
+    drawBoxes();
+  });
 
   function step(delta) {
     const i = events.indexOf(current) + delta;
@@ -331,17 +495,26 @@
   }
   document.getElementById("viewer-prev").addEventListener("click", () => step(-1));
   document.getElementById("viewer-next").addEventListener("click", () => step(1));
-  // Clavier : flèches pour passer d'un passage à l'autre, 1/2/3/0 pour marquer
+  // Clavier : flèches pour passer d'un passage à l'autre ; 1 à 6 : espèces
+  // fréquentes, X : fausse alerte, 0 : non marqué
   dialog.addEventListener("keydown", e => {
-    if (e.target.closest("video")) return;
-    const tags = { "1": "mouse", "2": "other", "3": "false", "0": "" };
+    if (e.target.closest("video, input, select")) return;
+    const n = Number(e.key);
     if (e.key === "ArrowLeft") { step(-1); e.preventDefault(); }
     else if (e.key === "ArrowRight") { step(1); e.preventDefault(); }
-    else if (e.key in tags) { setTag(tags[e.key]); e.preventDefault(); }
+    else if (e.key === "x" || e.key === "X") { setTag("false"); e.preventDefault(); }
+    else if (e.key === "0") { setTag(""); e.preventDefault(); }
+    else if (n >= 1 && n <= quick.length) { setTag(quick[n - 1].key); e.preventDefault(); }
   });
 
   switcher.querySelectorAll("button").forEach(b => b.addEventListener("click", () => show(b.dataset.show)));
-  dialog.addEventListener("close", () => { video.pause(); });
+  dialog.addEventListener("close", () => {
+    video.pause();
+    newForm.hidden = true;
+    // Les passages qui ne répondent plus au filtre disparaissent à la fermeture
+    events = events.filter(matchesFilter);
+    render();
+  });
 
   document.getElementById("viewer-close").addEventListener("click", () => dialog.close());
   document.getElementById("viewer-delete").addEventListener("click", async () => {
@@ -381,6 +554,15 @@
     $ex("ex-download").href = `/api/export?${params}`;
   }
   exportDialog.addEventListener("change", exportUrl);
+  const night = RW.unitWord() === "nuit";
+  document.querySelectorAll(".unit-word").forEach(el => { el.textContent = RW.unitWord(); });
+  document.querySelectorAll(".unit-sheet").forEach(el => { el.textContent = night ? "Nuits" : "Jours"; });
+  if (night) {
+    $ex("ex-period").options[0].text = "7 dernières nuits";
+    $ex("ex-period").options[1].text = "30 dernières nuits";
+    $ex("ex-from-label").textContent = "Nuit du";
+    $ex("ex-to-label").textContent = "à la nuit du";
+  }
   $ex("export-open").addEventListener("click", async () => {
     exportUrl();
     exportDialog.showModal();
@@ -397,7 +579,19 @@
   $ex("ex-close").addEventListener("click", () => exportDialog.close());
   moreBtn.addEventListener("click", () => load(false));
 
-  load().then(() => {
+  // Note sur le tri automatique
+  RW.api("/api/status").then(st => {
+    const note = document.getElementById("ai-note");
+    if (st.ai.enabled && st.ai.state === "error") {
+      note.textContent = `Tri automatique indisponible : ${st.ai.error}`;
+      note.hidden = false;
+    } else if (st.ai.enabled) {
+      note.textContent = "Les passages où le détecteur automatique ne voit aucun animal sont classés « fausse alerte » (auto) et masqués ; choisissez « Fausses alertes » dans « Marquage » pour les vérifier.";
+      note.hidden = st.ai.on_empty !== "hide";
+    }
+  }).catch(() => {});
+
+  loadSpecies().catch(() => {}).then(() => load()).then(() => {
     const id = location.hash.slice(1);
     const ev = id && events.find(e => e.id === id);
     if (ev) open(ev);

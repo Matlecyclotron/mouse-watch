@@ -26,7 +26,7 @@ log = logging.getLogger("rtsp-web.storage")
 PROBE_INTERVAL = 10       # secondes entre deux vérifications du NAS
 NAS_TIMEOUT = 15          # délai maximal d'une opération sur le NAS
 THUMB_WIDTH = 480
-TAGS = ("", "mouse", "other", "false")   # non marqué, souris, autre animal, fausse alerte
+AI_LABELS = ("animal", "person", "vehicle", "empty")
 
 
 class NasTimeout(Exception):
@@ -57,8 +57,19 @@ class Storage(threading.Thread):
         if "tag" not in columns:                 # mise à jour depuis la version 4
             self._db.execute("ALTER TABLE events ADD COLUMN tag TEXT NOT NULL DEFAULT ''")
             self._db.execute("ALTER TABLE events ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0")
-        # Extraits en cours de préparation lors d'un arrêt : perdus, la photo reste
+        if "ai_state" not in columns:            # mise à jour depuis la version 5
+            # tag_source : qui a posé le marquage (« user » ou « ai ») ;
+            # ai_state : off, pending, done ou failed ; ai_json : détections retenues
+            for ddl in ("tag_source TEXT NOT NULL DEFAULT ''",
+                        "ai_state TEXT NOT NULL DEFAULT 'off'",
+                        "ai_label TEXT NOT NULL DEFAULT ''",
+                        "ai_conf REAL NOT NULL DEFAULT 0",
+                        "ai_json TEXT NOT NULL DEFAULT ''"):
+                self._db.execute(f"ALTER TABLE events ADD COLUMN {ddl}")
+            self._db.execute("UPDATE events SET tag_source='user' WHERE tag!=''")
+        # Extraits ou analyses en cours lors d'un arrêt : perdus, la photo reste
         self._db.execute("UPDATE events SET clip_state='failed' WHERE clip_state='pending'")
+        self._db.execute("UPDATE events SET ai_state='failed' WHERE ai_state='pending'")
         self._db.commit()
 
         # Un seul fil pour toutes les opérations sur le NAS
@@ -91,12 +102,15 @@ class Storage(threading.Thread):
 
     @staticmethod
     def _row(row) -> dict:
-        eid, camera, start, end, size, rel, location, clip_state, tag, deleted = row
+        (eid, camera, start, end, size, rel, location, clip_state, tag, deleted,
+         tag_source, ai_state, ai_label, ai_conf, ai_json) = row
         return {"id": eid, "camera": camera, "start": start, "end": end,
                 "duration": round(end - start, 1), "size": round(size, 1),
                 "file": rel, "location": location, "clip_state": clip_state,
                 "clip": rel[:-4] + ".mp4" if clip_state == "ok" and not deleted else None,
-                "tag": tag, "deleted": bool(deleted)}
+                "tag": tag, "tag_source": tag_source, "deleted": bool(deleted),
+                "ai": {"state": ai_state, "label": ai_label, "conf": round(ai_conf, 3),
+                       "detections": json.loads(ai_json) if ai_json else []}}
 
     @staticmethod
     def _companions(rel: str) -> list:
@@ -106,7 +120,7 @@ class Storage(threading.Thread):
 
     # ------------------------------------------------------------- écriture
     def save_event(self, camera: str, frame, start: float, end: float, size: float,
-                   clip_expected: bool = False) -> str:
+                   clip_expected: bool = False, ai_expected: bool = False) -> str:
         """Enregistre la photo d'un passage (appelé par la détection)."""
         stamp = dt.datetime.fromtimestamp(start)
         folder = os.path.join(camera, stamp.strftime("%Y-%m-%d"))
@@ -142,10 +156,10 @@ class Storage(threading.Thread):
         cv2.imwrite(os.path.join(self.thumb_dir, eid + ".jpg"), thumb,
                     [cv2.IMWRITE_JPEG_QUALITY, 80])
 
-        self._sql("INSERT INTO events (id, camera, start, end, size, rel, location, clip_state) "
-                  "VALUES (?,?,?,?,?,?,?,?)",
+        self._sql("INSERT INTO events (id, camera, start, end, size, rel, location, clip_state, "
+                  "ai_state) VALUES (?,?,?,?,?,?,?,?,?)",
                   (eid, camera, start, end, size, rel, "pending",
-                   "pending" if clip_expected else "none"))
+                   "pending" if clip_expected else "none", "pending" if ai_expected else "off"))
         log.info("[%s] passage enregistré : %s", camera, rel)
         self._wake.set()
         return eid
@@ -181,7 +195,8 @@ class Storage(threading.Thread):
                     since=None, include_deleted=False) -> list:
         """Passages, du plus récent au plus ancien.
 
-        tag : None (tous), "" (non marqués), "mouse", "other" ou "false".
+        tag : None (tous), "" (non marqués), "false" (fausses alertes),
+        "!false" (tout sauf les fausses alertes) ou la clé d'une espèce.
         Les passages supprimés restent dans l'index pour les statistiques ;
         ils ne sont renvoyés que si include_deleted est vrai."""
         query, args = "SELECT * FROM events WHERE 1=1", []
@@ -190,7 +205,9 @@ class Storage(threading.Thread):
         if camera:
             query += " AND camera=?"
             args.append(camera)
-        if tag is not None:
+        if tag == "!false":
+            query += " AND tag!='false'"
+        elif tag is not None:
             query += " AND tag=?"
             args.append(tag)
         if since:
@@ -203,10 +220,52 @@ class Storage(threading.Thread):
         args.append(max(1, min(int(limit), 100000)))
         return [self._row(r) for r in self._sql(query, args, fetch=True)]
 
-    def set_tag(self, eid: str, tag: str):
-        if tag not in TAGS:
-            raise ValueError("marquage inconnu")
-        self._sql("UPDATE events SET tag=? WHERE id=?", (tag, eid))
+    def set_tag(self, eid: str, tag: str, source: str = "user"):
+        """Marque un passage. La validité du marquage est vérifiée par l'appelant
+        (liste des espèces) ; source vaut « user » ou « ai »."""
+        self._sql("UPDATE events SET tag=?, tag_source=? WHERE id=?",
+                  (tag, source if tag else "", eid))
+
+    def set_ai_result(self, eid: str, state: str, label: str = "", conf: float = 0.0,
+                      detections=None):
+        self._sql("UPDATE events SET ai_state=?, ai_label=?, ai_conf=?, ai_json=? WHERE id=?",
+                  (state, label, float(conf), json.dumps(detections or []), eid))
+        if state != "pending":
+            self._wake.set()                   # la copie vers le NAS attendait l'analyse
+
+    def replace_photo(self, eid: str, frame) -> bool:
+        """Remplace la photo d'un passage encore sur le serveur (meilleure image
+        choisie par l'analyse). Sans effet si elle est déjà copiée sur le NAS."""
+        event = self.get_event(eid)
+        if event is None or event["deleted"] or event["location"] != "pending":
+            return False
+        path = os.path.join(self.local_dir, event["file"])
+        ok, jpg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 92])
+        if not ok:
+            return False
+        with open(path + ".part", "wb") as fh:
+            fh.write(jpg.tobytes())
+        os.replace(path + ".part", path)
+        h, w = frame.shape[:2]
+        thumb = cv2.resize(frame, (THUMB_WIDTH, max(1, round(h * THUMB_WIDTH / w))),
+                           interpolation=cv2.INTER_AREA)
+        cv2.imwrite(self.thumb_path(eid), thumb, [cv2.IMWRITE_JPEG_QUALITY, 80])
+        return True
+
+    def update_meta(self, eid: str, extra: dict):
+        """Complète la fiche JSON d'un passage encore sur le serveur."""
+        event = self.get_event(eid)
+        if event is None or event["location"] != "pending":
+            return
+        path = os.path.join(self.local_dir, event["file"][:-4] + ".json")
+        try:
+            with open(path, encoding="utf-8") as fh:
+                meta = json.load(fh)
+            meta.update(extra)
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump(meta, fh, indent=2, ensure_ascii=False)
+        except (OSError, ValueError):
+            pass
 
     def get_event(self, eid: str):
         rows = self._sql("SELECT * FROM events WHERE id=?", (eid,), fetch=True)
@@ -297,9 +356,10 @@ class Storage(threading.Thread):
             os.replace(dst + ".part", dst)
 
     def _move_pending(self):
-        # Un passage attend que son extrait vidéo soit prêt avant d'être copié
+        # Un passage attend son extrait vidéo et son analyse avant d'être copié
         rows = self._sql("SELECT id, rel FROM events WHERE location='pending' AND deleted=0 "
-                         "AND clip_state!='pending' ORDER BY start LIMIT 50", fetch=True)
+                         "AND clip_state!='pending' AND ai_state!='pending' "
+                         "ORDER BY start LIMIT 50", fetch=True)
         for eid, rel in rows:
             self._on_nas(self._copy_one, rel, timeout=60)
             self._sql("UPDATE events SET location='nas' WHERE id=?", (eid,))

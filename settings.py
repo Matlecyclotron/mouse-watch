@@ -19,10 +19,10 @@ MODES = ("off", "observe", "record")
 # Valeurs par défaut des seuils ; config.yaml peut les remplacer
 # (section « detection_defaults »).
 THRESHOLD_DEFAULTS = {
-    "min_size": 4.0,       # % de l'image
+    "min_size": 2.0,       # % de l'image
     "sensitivity": 6,      # 1 (peu sensible) à 10 (très sensible)
-    "persistence": 3,      # images consécutives
-    "cooldown": 10,        # secondes entre deux passages
+    "persistence": 2,      # images consécutives
+    "cooldown": 20,        # secondes entre deux passages
 }
 # Extrait vidéo (version 4) : activation et marges autour du passage
 VIDEO_DEFAULTS = {

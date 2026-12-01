@@ -66,7 +66,7 @@
             </div>
             <div class="scroll-x">
               <table>
-                <thead><tr><th scope="col">Heure</th><th scope="col">Taille</th><th scope="col">Durée</th><th scope="col">Résultat</th></tr></thead>
+                <thead><tr><th scope="col">Heure</th><th scope="col">Taille</th><th scope="col">Durée</th><th scope="col">Résultat</th><th scope="col">Détecteur</th></tr></thead>
                 <tbody id="detections"></tbody>
               </table>
             </div>
@@ -96,7 +96,7 @@
             <div class="slider">
               <div class="row"><label for="min_size">Taille minimale</label><output for="min_size" data-out="min_size"></output></div>
               <input type="range" id="min_size" data-key="min_size" min="0.5" max="30" step="0.5">
-              <span class="muted small">Part de l'image que doit couvrir l'objet. La souris en occupe environ 10 %.</span>
+              <span class="muted small">Part de l'image que doit couvrir l'objet. Un merle posé à 1 m de la caméra en occupe quelques pour cent.</span>
             </div>
             <div class="slider">
               <div class="row"><label for="sensitivity">Sensibilité</label><output for="sensitivity" data-out="sensitivity"></output></div>
@@ -116,6 +116,20 @@
               <button type="button" class="btn" id="reset">Rétablir les valeurs par défaut</button>
               <span class="muted small" id="save-state" aria-live="polite">Appliqué immédiatement.</span>
             </div>
+          </section>
+
+          <section class="card card-pad stack" style="gap:.6rem" aria-labelledby="ai-title">
+            <h2 id="ai-title">Tri automatique</h2>
+            <dl class="kv">
+              <dt>Détecteur</dt><dd id="ai-state">…</dd>
+              <dt>Modèle</dt><dd id="ai-model">…</dd>
+              <dt>Seuil</dt><dd id="ai-threshold">…</dd>
+              <dt>Rien vu</dt><dd id="ai-empty">…</dd>
+              <dt>Personne, véhicule</dt><dd id="ai-person">…</dd>
+              <dt>En attente</dt><dd id="ai-queue">…</dd>
+              <dt>Bilan</dt><dd id="ai-counts">…</dd>
+            </dl>
+            <p class="muted small" style="margin:0">MegaDetector dit s'il voit un animal, une personne ou un véhicule ; il ne reconnaît pas l'espèce. Commun à toutes les caméras, il se règle dans la section <code>ai</code> du fichier <code>{{ storage_info.config }}</code>. Un marquage fait par vous n'est jamais modifié.</p>
           </section>
 
           <section class="card card-pad stack" style="gap:1.1rem" aria-labelledby="vid-title">
@@ -149,6 +163,7 @@
           <section class="card card-pad stack" style="gap:.6rem" aria-labelledby="act-title">
             <h2 id="act-title">Données d'activité</h2>
             <dl class="kv">
+              <dt>Période étudiée</dt><dd id="act-period">…</dd>
               <dt>Coordonnées du terrain</dt><dd id="act-site">…</dd>
               <dt>Transmises à la météo</dt><dd id="act-sent">…</dd>
               <dt>Source météo</dt><dd id="act-source">…</dd>
@@ -158,7 +173,28 @@
               <dt>Données jusqu'à</dt><dd id="act-until">…</dd>
             </dl>
             <p class="small" style="margin:0;color:var(--offline)" id="act-error" hidden></p>
-            <p class="muted small" style="margin:0">Ces valeurs se règlent dans les sections <code>site</code> et <code>weather</code> du fichier <code>{{ storage_info.config }}</code>. La maille de calcul est le point où le modèle calcule la météo ; il peut se trouver à quelques kilomètres du terrain.</p>
+            <p class="muted small" style="margin:0">Ces valeurs se règlent dans les sections <code>activity</code>, <code>site</code> et <code>weather</code> du fichier <code>{{ storage_info.config }}</code>. La maille de calcul est le point où le modèle calcule la météo ; il peut se trouver à quelques kilomètres du terrain.</p>
+          </section>
+
+          <section class="card card-pad stack" style="gap:.6rem" aria-labelledby="sp-title">
+            <h2 id="sp-title">Espèces</h2>
+            <p class="muted small" style="margin:0">Liste proposée pour marquer les passages, commune à toutes les caméras. On ne peut retirer qu'une espèce qui ne marque aucun passage.</p>
+            <div class="scroll-x" style="max-height:22rem;overflow-y:auto">
+              <table class="species-table">
+                <thead><tr><th scope="col">Espèce</th><th scope="col">Passages</th><th scope="col"><span class="visually-hidden">Action</span></th></tr></thead>
+                <tbody id="species-rows"></tbody>
+              </table>
+            </div>
+            <form class="row" id="sp-form" style="align-items:center;gap:.4rem">
+              <input type="text" id="sp-name" class="btn" maxlength="60" required placeholder="Nouvelle espèce" aria-label="Nom de la nouvelle espèce" style="flex:1 1 9rem;min-width:0">
+              <select id="sp-group" class="btn" aria-label="Groupe">
+                <option value="oiseau">Oiseaux</option>
+                <option value="mammifere">Mammifères</option>
+                <option value="autre">Autres</option>
+              </select>
+              <button type="submit" class="btn">Ajouter</button>
+            </form>
+            <p class="small" style="margin:0" id="sp-status" aria-live="polite"></p>
           </section>
         </div>
       </div>

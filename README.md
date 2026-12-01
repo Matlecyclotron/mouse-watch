@@ -4,8 +4,9 @@
 
 Self-hosted wildlife camera trap for the local network, running on Debian:
 live view of RTSP cameras in the browser, motion detection, a photo and
-video clip of each passage, and exportable activity data (times, sun, moon,
-weather).
+video clip of each passage, automatic false-alarm filtering with
+MegaDetector, tagging by species, and exportable activity data (times, sun,
+moon, weather).
 
 > The repository is named mouse-watch; the application installs under its
 > technical name, rtsp-web (service, folders and configuration).
@@ -17,7 +18,7 @@ weather).
 Raspberry Pi + camera          Debian server                                   Browsers
 (MediaMTX)          ──RTSP──►  MediaMTX (relay) ──WebRTC / HLS───────────────► Live view, Passages,
                                rtsp-web: detection (OpenCV), web UI :8080       Settings
-                                   │
+                                   │      └─ automatic sorting (MegaDetector, optional)
                                    └── photos and video clips ──► local disk ──► NAS (autofs)
 ```
 
@@ -27,23 +28,30 @@ Raspberry Pi + camera          Debian server                                   B
   with HLS fallback), digital zoom, image capture, full screen, and a
   detection selector on each tile: *Arrêtée* (off), *Observation*
   (detect only) or *Enregistrement* (recording).
-- **Passages**: photos and video clips grouped by night, with playback,
-  download, deletion, tagging (mouse, other animal, false alarm) and export
+- **Passages**: photos and video clips grouped by day (or by night), with
+  playback, download, deletion, tagging by species (editable list) or as a
+  false alarm, the box drawn by the detector around the animal, and export
   of activity data for LibreOffice or as CSV. The *Sélectionner* (select)
-  button lets you tick several passages (a whole night, or a range with
+  button lets you tick several passages (a whole day, or a range with
   Shift + click) to tag them, download them as one ZIP archive or delete
   them at once, up to 500 at a time.
 - **Settings** (*Réglages*, per camera): detection zones drawn freehand on
   the live image, exclusion zones, thresholds, live display of detected
-  motion, log of recent detections (kept or discarded, and why), video clip
-  and its margins before and after, storage status.
+  motion, log of recent detections (kept or discarded, and why, with the
+  detector's verdict), video clip and its margins before and after, storage
+  and automatic sorting status, species list.
+- **Automatic sorting** (version 6): each passage is submitted to
+  [MegaDetector](https://github.com/agentmorris/MegaDetector), which tells
+  whether it sees an animal, a person or a vehicle. Passages where it sees
+  nothing (shadow, leaf, light change) are tagged as false alarms and
+  hidden; the kept photo becomes the frame where the animal is best seen.
 
 ## Installing or upgrading (Debian 12 or 13)
 
 ```bash
-curl -L -o mouse-watch-5.2.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v5.2.0.tar.gz
-tar xzf mouse-watch-5.2.0.tar.gz && cd mouse-watch-5.2.0
-sudo ./install.sh
+curl -L -o mouse-watch-6.0.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.0.0.tar.gz
+tar xzf mouse-watch-6.0.0.tar.gz && cd mouse-watch-6.0.0
+sudo ./install.sh            # or: sudo ./install.sh --sans-ia (without AI)
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
 ```
@@ -53,7 +61,7 @@ Git on the server, after `gh auth login`:
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v5.2.0
+cd mouse-watch && git checkout v6.0.0
 ```
 
 Then open `http://<server-address>:8080/`.
@@ -61,7 +69,21 @@ Then open `http://<server-address>:8080/`.
 The script installs MediaMTX (pinned version), Flask, Waitress and OpenCV
 from the Debian repositories, creates two system users and two services
 started at boot: `mediamtx` and `rtsp-web`. It keeps an existing
-`/etc/rtsp-web/config.yaml` and reports anything missing for version 5.
+`/etc/rtsp-web/config.yaml` and reports anything missing for version 6.
+
+Unless run with `--sans-ia`, it also installs automatic sorting: a separate
+Python environment (`/opt/rtsp-web/venv-ai`) with the CPU build of PyTorch
+and the `megadetector` library, and the model weights in
+`/var/lib/rtsp-web/models` (about 1.5 GB in total, downloaded once). This
+requires a 64-bit processor (amd64 or arm64) and about 2.5 GB of free RAM
+for the analysis.
+
+**From version 5**: run `sudo ./install.sh` again. The *souris* (mouse) and
+*autre animal* (other animal) tags are carried over into the species list.
+Passages are now grouped **by day**; for nocturnal animals, add an
+`activity` section with `period: night` to `config.yaml`. Automatic sorting
+is active as soon as it is installed; the `ai` section of `config.yaml`
+tunes or disables it.
 
 **From version 4**: run `sudo ./install.sh` again, then add the `site`
 section (latitude and longitude) to `/etc/rtsp-web/config.yaml` to get sun,
@@ -107,9 +129,17 @@ weather:
   enabled: true                          # hourly weather from Open-Meteo
   model: best_match                      # or meteofrance_seamless, ecmwf_ifs025…
 
+activity:
+  period: day                            # day (birds) or night (nocturnal animals)
+
+ai:
+  enabled: true                          # automatic sorting with MegaDetector
+  model: /var/lib/rtsp-web/models/md_v1000.0.0-redwood.pt
+  on_empty: hide                         # nothing seen: hidden as a false alarm
+
 cameras:
-  - id: terrier
-    name: "Terrier"
+  - id: jardin
+    name: "Jardin"
     url: "rtsp://192.168.1.30:8554/cam"
     detection: true
 ```
@@ -117,8 +147,8 @@ cameras:
 ## Storage on the NAS
 
 Photos are filed by camera, then by date:
-`/mnt/nas/cameras/terrier/2026-11-12/02-14-37.jpg`, along with a `.json`
-record (time, duration, object size).
+`/mnt/nas/cameras/jardin/2026-11-12/09-14-37.jpg`, along with a `.json`
+record (time, duration, object size, detector verdict).
 
 Each photo is first written on the server, then copied to the NAS as soon as
 it responds. A NAS that is off or unreachable blocks neither detection nor
@@ -164,23 +194,71 @@ start slightly earlier than requested, on the previous keyframe.
 If a clip fails, the photo is still kept, and the passage is marked "video
 unavailable".
 
+## Automatic sorting (MegaDetector)
+
+Motion detection reacts to anything that moves: shadows, leaves, insects,
+light changes. Each passage it keeps is therefore handed to MegaDetector, a
+free model (MIT licence) trained on millions of camera-trap images. It
+reports whether it sees an **animal**, a **person** or a **vehicle**, with
+a confidence score and the object's bounding box. It does not identify the
+species: you do.
+
+- Three frames of each passage are analysed (the largest detected blob and
+  two others spread over its duration); an animal seen on any one of them
+  is enough.
+- **Nothing seen**: the passage is tagged "false alarm (auto)" and hidden
+  from the Passages page (use the *Fausses alertes* filter to check). It
+  stays on the NAS. If the detector was wrong, tag the passage yourself:
+  your tags are never changed by the analysis.
+- **Person or vehicle**: handled the same way by default, so pictures of
+  passers-by are not kept in view.
+- **Animal**: the kept photo becomes the frame where the animal is best
+  seen, and its box is shown in the viewer (*Cadre du détecteur* button).
+- The copy to the NAS waits for the analysis. The analysis runs at low
+  priority in a separate process, so motion detection and the interface
+  are not slowed down.
+
+Settings, in the `ai` section of `config.yaml`:
+
+| Key | Role | Default |
+| --- | --- | --- |
+| `enabled` | turns sorting on | `true` if installed |
+| `model` | `md_v1000.0.0-redwood.pt` (most accurate, 3 to 4 s per frame) or `md_v1000.0.0-cedar.pt` (about 4 times faster) | redwood |
+| `threshold` | minimum confidence, 0 to 1; lower: fewer missed animals, more false alarms kept | 0.2 |
+| `frames` | frames analysed per passage (1 to 6) | 3 |
+| `threads` | CPU cores used | 2 |
+| `on_empty` | nothing seen: `hide` (false alarm), `delete` or `keep` | `hide` |
+| `on_person` | person or vehicle: `hide`, `delete` or `keep` | `hide` |
+
+The *Tri automatique* card on the *Réglages* page shows the detector's
+status, the average time per passage and the totals since startup; the
+*Dernières détections* table gives the verdict for each passage, including
+in *Observation* mode (useful when tuning thresholds).
+
 ## Activity data
 
 The application collects what is needed to study activity over time: number
 of passages, their times, and their context.
 
 - **Observation periods**: the server records when each camera was actually
-  watching (*Enregistrement* position, analysis running). A night with no
-  passage can thus be told apart from a night with no monitoring, and
+  watching (*Enregistrement* position, analysis running). A day with no
+  passage can thus be told apart from a day with no monitoring, and
   activity is expressed as passages per hour of observation.
-- **Tagging**: in **Passages**, each passage can be tagged *Souris* (mouse),
-  *Autre animal* (other animal) or *Fausse alerte* (false alarm). Keyboard:
-  1, 2, 3, and 0 to clear the tag; arrow keys to move to the next passage.
+- **Period studied**: `activity` section of `config.yaml`. With
+  `period: day` (default, diurnal animals such as birds), passages are
+  grouped by day, midnight to midnight, and placed in hours after sunrise
+  and before sunset. With `period: night` (nocturnal animals), they are
+  grouped by night, noon to noon, and placed in hours after sunset and
+  before sunrise. These measures are unaffected by daylight saving time.
+- **Species**: in **Passages**, the viewer offers the six most-tagged
+  species (keys 1 to 6), the full list, *Fausse alerte* (false alarm, key X)
+  and *Non marqué* (untagged, key 0); arrow keys move to the next passage.
+  *Nouvelle espèce…* adds a species; the list can also be managed in
+  *Réglages*. The initial list covers common garden birds and mammals.
   False alarms are excluded from the data. Deleting a photo keeps the
   passage in the counts.
 - **Sun and moon**: computed on the server from the site coordinates (`site`
-  section of `config.yaml`). Each passage is placed in hours after sunset, a
-  measure unaffected by daylight saving time.
+  section of `config.yaml`).
 - **Weather**: hourly temperature, rain, cloud cover, wind and humidity,
   fetched from [Open-Meteo](https://open-meteo.com) (CC BY 4.0 data, from
   weather models). The server needs Internet access; only the coordinates,
@@ -198,16 +276,19 @@ The **Télécharger les données** (download data) button on the Passages page
 lets you choose the period, camera, passages to keep and format:
 
 - **LibreOffice spreadsheet (.ods)**: a workbook with three sheets,
-  *Passages* (one row per passage), *Nuits* (one row per night, including
-  nights with no passage) and *Notice* (meaning of each column);
+  *Passages* (one row per passage, with the species, who tagged it and the
+  detector's verdict), *Jours* or *Nuits* (one row per day or night,
+  including those with no passage, with passages per species) and *Notice*
+  (meaning of each column);
 - **CSV (.zip)**: the same tables as text files.
 
 Every morning, the full data set is also copied as CSV to the
 `statistiques/` folder on the NAS. For scripts, a direct address is
 available:
 `http://<server>:8080/api/export.csv?table=passages&depuis=2026-11-01`
-(`table=nuits` for the other table; `jusqu` (until), `camera` and
-`retenus=souris` are also accepted). Column names and values are in French;
+(`table=jours` or `table=nuits` for the other table; `jusqu` (until),
+`camera` and `retenus` are also accepted: `tous` (all), `identifies`
+(identified only) or a species key, e.g. `retenus=merle-noir`). Column names and values are in French;
 the *Notice* sheet and `LISEZMOI.txt` describe them.
 
 A passage measures activity, not a number of animals: the same animal may
@@ -215,19 +296,24 @@ pass several times, and entering cannot be told apart from leaving.
 
 ## Tuning detection
 
-1. In *Réglages*, draw the zone around the burrow entrance, at ground level.
-   If needed, add an exclusion zone over anything that moves in the wind.
-2. Switch to *Observation* for a first night: nothing is recorded, but the
+1. In *Réglages*, draw the zone to watch (the ground where birds land, a
+   burrow entrance). If needed, add an exclusion zone over anything that
+   moves in the wind.
+2. Switch to *Observation* for a first day: nothing is recorded, but the
    *Dernières détections* (recent detections) table shows what was kept or
    discarded, and why.
 3. Adjust the thresholds:
 
    | Threshold | Effect | Default |
    | --- | --- | --- |
-   | Minimum size | discards anything smaller (insects, leaves) | 4 % |
+   | Minimum size | discards anything smaller (insects, leaves) | 2 % |
    | Sensitivity | contrast needed to see motion | 6/10 |
-   | Persistence | consecutive frames before a passage is kept | 3 |
-   | Delay between passages | a round trip gives a single photo | 10 s |
+   | Persistence | consecutive frames before a passage is kept | 2 |
+   | Delay between passages | a bird pecking around gives a single photo | 20 s |
+
+   With automatic sorting, permissive thresholds work best: extra false
+   alarms are removed by MegaDetector, whereas an animal missed by motion
+   detection is lost.
 
 4. Switch to *Enregistrement*.
 
@@ -264,7 +350,12 @@ curl http://localhost:8080/healthz
 - **Codec**: WebRTC plays H.264 everywhere; H.265 only plays in some
   browsers.
 - **Load**: detection decodes the full camera stream; the analysis itself,
-  done at 320 pixels wide, is lightweight.
+  done at 320 pixels wide, is lightweight. Automatic sorting uses two cores
+  for a few seconds per passage and about 2.5 GB of RAM; if passages arrive
+  faster than it can process them, they wait their turn (up to 200).
+- **Species**: MegaDetector does not identify species; automatic
+  identification (SpeciesNet) is planned for a later version. With a NoIR
+  camera, colours are off, which will make bird identification harder.
 - **Server disk**: the video buffer uses 1 to 2 GB per hour and per camera
   in 1080p, i.e. 0.5 to 1 GB with the default setting. Each clip weighs 1 to
   3 MB on the NAS.
@@ -283,6 +374,9 @@ curl http://localhost:8080/healthz
 | `stats.py` | observation periods, weather, activity data tables |
 | `astro.py` | sun and moon, computed locally |
 | `export.py` | ODS (LibreOffice) and CSV export |
+| `species.py` | species list |
+| `ai.py` | automatic sorting: queue, decision, actions |
+| `ai_worker.py` | MegaDetector process, run inside `venv-ai` |
 | `templates/`, `static/` | web interface |
 
 ## Development

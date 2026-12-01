@@ -211,3 +211,31 @@ dl.kv dt { color: var(--muted); }
 dl.kv dd { margin: 0; overflow-wrap: anywhere; }
 .empty { padding: 2rem 0; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .flash { transition: none; } }
+
+/* ---------- Version 6 : espèces et détecteur automatique ---------- */
+.photo-wrap { position: relative; background: var(--screen); }
+.photo-wrap[hidden] { display: none; }
+.boxes { position: absolute; inset: 0; pointer-events: none; }
+.boxes[hidden] { display: none; }
+.boxes .box { position: absolute; border: 2px solid #f2c14e; border-radius: 3px; box-shadow: 0 0 0 1px rgba(0, 0, 0, .55); }
+.boxes .box span {
+  position: absolute; left: -2px; bottom: 100%; padding: .05rem .35rem; border-radius: 3px 3px 0 0;
+  background: #f2c14e; color: #1b1b1b; font-size: .75rem; font-weight: 700; white-space: nowrap;
+}
+.boxes .box.person { border-color: #e0574b; }
+.boxes .box.person span { background: #e0574b; color: #fff; }
+.ai-chip { display: inline-flex; align-items: center; gap: .35rem; padding: .15rem .55rem; border-radius: 999px;
+  border: 1px solid var(--line-2); font-size: .85rem; }
+.ai-chip[hidden] { display: none; }
+.ai-chip.animal { border-color: #6aa86f; }
+.ai-chip.empty, .ai-chip.person, .ai-chip.vehicle { border-color: #c98a3a; }
+#viewer-quick button .key { opacity: .6; font-size: .78rem; margin-left: .3rem; }
+.tag-badge.ai { font-style: italic; }
+.ai-badge {
+  position: absolute; left: .4rem; bottom: .4rem; padding: .1rem .45rem; border-radius: 4px;
+  background: rgba(0, 0, 0, .72); color: var(--on-screen); font-size: .75rem; pointer-events: none;
+}
+.species-table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.species-table th, .species-table td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid var(--line); }
+.species-table td.num { text-align: right; color: var(--muted); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

@@ -13,6 +13,8 @@ avec détection de mouvement et photo de chaque passage.
   stats.py      périodes d'observation, météo, tableaux de données d'activité
   astro.py      soleil et lune, calculés localement
   export.py     export des données en ODS (LibreOffice) et CSV
+  species.py    liste des espèces utilisées pour marquer les passages
+  ai.py         tri automatique des passages par MegaDetector (facultatif)
 """
 import argparse
 import datetime as dt
@@ -33,15 +35,17 @@ import yaml  # noqa: E402
 from flask import (Flask, Response, abort, jsonify, redirect, render_template,  # noqa: E402
                    request, send_file, url_for)
 
+from ai import Analyzer  # noqa: E402
 from detection import Detector  # noqa: E402
 from mediamtx import CameraManager, MediaMTX  # noqa: E402
 from recording import Recorder  # noqa: E402
 import export  # noqa: E402
 from stats import Stats  # noqa: E402
 from settings import SettingsError, SettingsStore  # noqa: E402
+from species import GROUPS, SpeciesError, SpeciesStore  # noqa: E402
 from storage import NasTimeout, Storage  # noqa: E402
 
-__version__ = "5.2.0"
+__version__ = "6.0.0"
 
 log = logging.getLogger("rtsp-web")
 ID_RE = re.compile(r"^[a-z0-9_-]{1,32}$")
@@ -59,11 +63,13 @@ def create_app(ctx: dict) -> Flask:
     detectors = ctx["detectors"]
     recorder = ctx["recorder"]
     stats = ctx["stats"]
+    species, analyzer = ctx["species"], ctx["analyzer"]
     cameras = {c["id"]: c for c in cfg["cameras"]}
     mtx = cfg.get("mediamtx") or {}
     page = {
         "title": (cfg.get("server") or {}).get("title", "Caméras"),
         "version": __version__,
+        "period": stats.period,              # « day » ou « night » : regroupement des passages
         "player": {"webrtcPort": int(mtx.get("webrtc_port", 8889)),
                    "hlsPort": int(mtx.get("hls_port", 8888))},
     }
@@ -137,7 +143,7 @@ def create_app(ctx: dict) -> Flask:
     def api_status():
         return jsonify({"cameras": full_status(), "storage": storage.status(),
                         "video": {"pending": recorder.pending(), "error": recorder.last_error},
-                        "stats": stats.status()})
+                        "stats": stats.status(), "ai": analyzer.status()})
 
     @app.get("/api/cameras")
     def api_cameras():                 # compatibilité avec la version 2
@@ -174,10 +180,12 @@ def create_app(ctx: dict) -> Flask:
         camera = request.args.get("camera") or None
         if camera:
             camera_or_404(camera)
-        tag = request.args.get("tag")
+        tag = request.args.get("tag") or None
         if tag == "none":
             tag = ""                              # passages non marqués
-        elif tag not in (None, "mouse", "other", "false"):
+        elif tag == "notfalse":
+            tag = "!false"                        # tout sauf les fausses alertes
+        elif tag is not None and not species.valid_tag(tag):
             abort(400)
         try:
             events = storage.list_events(camera=camera, before=request.args.get("before"),
@@ -202,16 +210,42 @@ def create_app(ctx: dict) -> Flask:
     def api_tag(eid):
         event_or_404(eid)
         tag = (request.get_json(force=True, silent=True) or {}).get("tag")
-        try:
-            storage.set_tag(eid, tag)
-        except ValueError as exc:
-            return jsonify({"error": str(exc)}), 400
+        if not species.valid_tag(tag):
+            return jsonify({"error": "espèce inconnue"}), 400
+        storage.set_tag(eid, tag)
         return jsonify({"ok": True, "tag": tag})
+
+    # ------------------------------------------------------------- espèces
+    @app.get("/api/species")
+    def api_species():
+        # Groupes en liste : l'ordre (oiseaux, mammifères, autres) est conservé
+        return jsonify({"species": species.list(), "groups": list(GROUPS.items())})
+
+    @app.post("/api/species")
+    def api_species_add():
+        body = request.get_json(force=True, silent=True) or {}
+        try:
+            return jsonify(species.add(body.get("name"), body.get("group", "oiseau")))
+        except SpeciesError as exc:
+            return jsonify({"error": str(exc)}), 400
+
+    @app.delete("/api/species/<key>")
+    def api_species_delete(key):
+        if not species.exists(key):
+            abort(404)
+        try:
+            species.delete(key)
+        except SpeciesError as exc:
+            return jsonify({"error": str(exc)}), 409
+        return jsonify({"ok": True})
 
     # ------------------------------------------------------ export des données
     def export_filters():
-        """Filtres communs aux exports : nuits « depuis » et « jusqu » (dates du
-        soir, incluses), caméra, passages retenus (« souris » ou « tous »)."""
+        """Filtres communs aux exports : jours (ou nuits) « depuis » et « jusqu »
+        (inclus ; pour les nuits, date du soir), caméra, passages retenus :
+        « tous » (hors fausses alertes), « identifies » ou la clé d'une espèce."""
+        hour = 12 if stats.period == "night" else 0
+
         def noon(name, extra_days=0):
             value = request.args.get(name)
             if not value:
@@ -220,12 +254,19 @@ def create_app(ctx: dict) -> Flask:
                 day = dt.date.fromisoformat(value) + dt.timedelta(days=extra_days)
             except ValueError:
                 abort(400, f"date invalide pour « {name} » (attendu : AAAA-MM-JJ)")
-            return dt.datetime(day.year, day.month, day.day, 12).timestamp()
+            return dt.datetime(day.year, day.month, day.day, hour).timestamp()
         camera = request.args.get("camera") or None
         if camera:
             camera_or_404(camera)
+        kept = request.args.get("retenus", "tous")
+        if kept == "tous":
+            kept = None
+        elif kept == "identifies":
+            kept = "*"
+        elif not species.exists(kept):
+            abort(400, f"espèce inconnue : {kept}")
         return {"since": noon("depuis"), "until": noon("jusqu", 1), "camera": camera,
-                "confirmed": request.args.get("retenus", "tous") == "souris"}
+                "species": kept}
 
     @app.get("/api/export")
     def api_export():
@@ -233,19 +274,21 @@ def create_app(ctx: dict) -> Flask:
         stamp = dt.date.today().isoformat()
         if request.args.get("format", "ods") == "csv":
             data, mime, name = (export.csv_zip(stats, **filters), "application/zip",
-                                f"mouse-watch_donnees_{stamp}.zip")
+                                f"donnees-activite_{stamp}.zip")
         else:
             data, mime, name = (export.ods_bytes(stats, **filters),
                                 "application/vnd.oasis.opendocument.spreadsheet",
-                                f"mouse-watch_donnees_{stamp}.ods")
+                                f"donnees-activite_{stamp}.ods")
         return Response(data, mimetype=mime, headers={
             "Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
 
     @app.get("/api/export.csv")
     def api_export_csv():
-        """Accès direct pour les scripts : ?table=passages|nuits&depuis=AAAA-MM-JJ…"""
+        """Accès direct pour les scripts : ?table=passages|jours|nuits&depuis=AAAA-MM-JJ…"""
         filters = export_filters()
-        name = "nuits.csv" if request.args.get("table") == "nuits" else "passages.csv"
+        name = "passages.csv"
+        if request.args.get("table") in ("jours", "nuits"):
+            name = "nuits.csv" if stats.period == "night" else "jours.csv"
         return Response(export.csv_files(stats, **filters)[name],
                         mimetype="text/csv; charset=utf-8", headers={"Cache-Control": "no-store"})
 
@@ -363,11 +406,10 @@ def create_app(ctx: dict) -> Flask:
     def api_batch_tag():
         events, body = batch_events()
         tag = body.get("tag")
-        try:
-            for event in events:
-                storage.set_tag(event["id"], tag)
-        except ValueError as exc:
-            return jsonify({"error": str(exc)}), 400
+        if not species.valid_tag(tag):
+            return jsonify({"error": "espèce inconnue"}), 400
+        for event in events:
+            storage.set_tag(event["id"], tag)
         log.info("marquage groupé : %d passage(s) → %s", len(events), tag or "non marqué")
         return jsonify({"tagged": [e["id"] for e in events], "tag": tag})
 
@@ -485,6 +527,8 @@ def main():
     detect_ids = [c["id"] for c in cfg["cameras"] if c.get("detection")]
     settings = SettingsStore(os.path.join(state_dir, "settings.json"), detect_ids,
                              cfg.get("detection_defaults"))
+    species = SpeciesStore(storage)
+    analyzer = Analyzer(cfg.get("ai"), storage, state_dir)
     rtsp_port = int(mtx.get("rtsp_port", 8554))
     video = cfg.get("video") or {}
     recorder = Recorder(storage,
@@ -492,7 +536,7 @@ def main():
                         recordings_dir=video.get("recordings_dir", "/var/lib/mediamtx/recordings"),
                         buffer_minutes=video.get("buffer_minutes", 30))
     detectors = {cid: Detector(cid, f"rtsp://127.0.0.1:{rtsp_port}/{cid}", settings, storage,
-                               recorder)
+                               recorder, analyzer)
                  for cid in detect_ids}
 
     def record_for(cid):
@@ -509,9 +553,11 @@ def main():
     manager.start()
     storage.start()
     recorder.start()
+    analyzer.start()
     stats = Stats(storage, settings, detectors,
                   {c["id"]: c.get("name", c["id"]) for c in cfg["cameras"]},
-                  site=cfg.get("site"), weather=cfg.get("weather"))
+                  site=cfg.get("site"), weather=cfg.get("weather"),
+                  period=(cfg.get("activity") or {}).get("period", "day"), species=species)
     stats.start()
     for det in detectors.values():
         det.start()
@@ -529,6 +575,7 @@ def main():
 
     ctx = {"cfg": cfg, "manager": manager, "settings": settings, "storage": storage,
            "detectors": detectors, "recorder": recorder, "stats": stats,
+           "species": species, "analyzer": analyzer,
            "storage_info": {"nas_dir": storage.nas_dir, "config": os.path.abspath(args.config)}}
     app = create_app(ctx)
     server = cfg.get("server") or {}

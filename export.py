@@ -3,8 +3,8 @@
 """
 Export des données d'activité.
 
-  - ODS (LibreOffice) : un classeur à trois feuilles, Passages, Nuits et
-    Notice, avec des cellules typées (dates, heures, nombres) et la ligne
+  - ODS (LibreOffice) : un classeur à trois feuilles, Passages, Jours (ou
+    Nuits, selon la période étudiée) et Notice, avec des cellules typées (dates, heures, nombres) et la ligne
     d'en-tête figée. Le fichier est écrit directement (archive ZIP + XML),
     sans bibliothèque supplémentaire.
   - CSV : fichiers texte UTF-8, virgule comme séparateur et point décimal,
@@ -16,8 +16,6 @@ import io
 import zipfile
 from xml.sax.saxutils import escape
 
-from stats import NIGHT_COLUMNS, PASSAGE_COLUMNS
-
 SOURCE_NOTE = [
     "Données produites par rtsp-web (mouse-watch).",
     "Éphémérides (soleil, lune) : calculées localement à partir des coordonnées du site.",
@@ -25,14 +23,25 @@ SOURCE_NOTE = [
     "Ce sont des données de modèles météorologiques, pas des mesures prises sur place.",
     "Un passage mesure une activité, pas un nombre d'animaux : le même animal peut passer "
     "plusieurs fois, et l'entrée ne se distingue pas de la sortie.",
-    "Les passages supprimés restent comptés ; ceux marqués « fausse alerte » sont exclus.",
+    "Les passages supprimés restent comptés ; ceux marqués « fausse alerte » (par vous ou "
+    "par le détecteur automatique) sont exclus.",
+    "Le détecteur automatique (MegaDetector) dit s'il voit un animal, une personne ou un "
+    "véhicule ; il ne reconnaît pas l'espèce. L'espèce est celle que vous avez indiquée.",
 ]
 
 
+def _unit_sheet(stats):
+    """(nom de feuille, nom de fichier CSV, intitulé) selon la période étudiée."""
+    if stats.period == "night":
+        return "Nuits", "nuits.csv", "une ligne par nuit et par caméra"
+    return "Jours", "jours.csv", "une ligne par jour et par caméra"
+
+
 def tables(stats, **filters) -> list:
-    """[(nom de feuille, colonnes, lignes)] pour les passages et les nuits."""
-    return [("Passages", PASSAGE_COLUMNS, stats.passages(**filters)),
-            ("Nuits", NIGHT_COLUMNS, stats.nights(**filters))]
+    """[(nom de feuille, colonnes, lignes)] pour les passages et les jours (ou nuits)."""
+    sheet = _unit_sheet(stats)[0]
+    return [("Passages", stats.passage_columns(), stats.passages(**filters)),
+            (sheet, stats.unit_columns(), stats.units(**filters))]
 
 
 # ----------------------------------------------------------------------- CSV
@@ -53,10 +62,11 @@ def csv_bytes(columns, rows) -> bytes:
     return out.getvalue().encode("utf-8")
 
 
-def notice_text() -> str:
+def notice_text(stats) -> str:
     lines = list(SOURCE_NOTE) + [""]
-    for title, columns in (("passages.csv — une ligne par passage", PASSAGE_COLUMNS),
-                           ("nuits.csv — une ligne par nuit et par caméra", NIGHT_COLUMNS)):
+    _sheet, fname, what = _unit_sheet(stats)
+    for title, columns in (("passages.csv — une ligne par passage", stats.passage_columns()),
+                           (f"{fname} — {what}", stats.unit_columns())):
         lines += [title, "-" * len(title)]
         lines += [f"{key} : {label}. {desc}" for key, label, _w, desc in columns]
         lines.append("")
@@ -65,8 +75,8 @@ def notice_text() -> str:
 
 def csv_files(stats, **filters) -> dict:
     (_, pcols, prows), (_, ncols, nrows) = tables(stats, **filters)
-    return {"passages.csv": csv_bytes(pcols, prows), "nuits.csv": csv_bytes(ncols, nrows),
-            "LISEZMOI.txt": notice_text().encode("utf-8")}
+    return {"passages.csv": csv_bytes(pcols, prows), _unit_sheet(stats)[1]: csv_bytes(ncols, nrows),
+            "LISEZMOI.txt": notice_text(stats).encode("utf-8")}
 
 
 def csv_zip(stats, **filters) -> bytes:
@@ -130,10 +140,11 @@ def _sheet(index: int, name: str, columns, rows) -> str:
     return "".join(parts)
 
 
-def _notice_rows():
+def _notice_rows(stats):
     rows = [{"a": line} for line in SOURCE_NOTE] + [{}]
-    for title, columns in (("Feuille « Passages » : une ligne par passage", PASSAGE_COLUMNS),
-                           ("Feuille « Nuits » : une ligne par nuit et par caméra", NIGHT_COLUMNS)):
+    sheet, _fname, what = _unit_sheet(stats)
+    for title, columns in (("Feuille « Passages » : une ligne par passage", stats.passage_columns()),
+                           (f"Feuille « {sheet} » : {what}", stats.unit_columns())):
         rows.append({"a": title})
         rows += [{"a": label, "b": desc} for _k, label, _w, desc in columns]
         rows.append({})
@@ -154,7 +165,7 @@ def _freeze(name: str) -> str:
 def ods_bytes(stats, **filters) -> bytes:
     sheets = tables(stats, **filters)
     notice_cols = [("a", "Colonne", 7.0, ""), ("b", "Signification", 22.0, "")]
-    sheets.append(("Notice", notice_cols, _notice_rows()))
+    sheets.append(("Notice", notice_cols, _notice_rows(stats)))
 
     styles = []
     for si, (_name, columns, _rows) in enumerate(sheets):
