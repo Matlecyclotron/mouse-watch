@@ -559,7 +559,7 @@ def main():
     settings = SettingsStore(os.path.join(state_dir, "settings.json"), detect_ids,
                              cfg.get("detection_defaults"))
     species = SpeciesStore(storage)
-    analyzer = Analyzer(cfg.get("ai"), storage, state_dir)
+    analyzer = Analyzer(cfg.get("ai"), storage, state_dir, species=species)
     rtsp_port = int(mtx.get("rtsp_port", 8554))
     video = cfg.get("video") or {}
     recorder = Recorder(storage,

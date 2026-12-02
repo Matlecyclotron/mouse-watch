@@ -373,10 +373,12 @@ class Detector(threading.Thread):
                     self.storage.set_ai_result(eid, "off")
 
     def _ai_logged(self, entry: dict, verdict):
-        """Ajoute le verdict de MegaDetector au journal des détections."""
+        """Ajoute le verdict de MegaDetector (et l'espèce proposée) au journal."""
         with self._lock:
             entry["ai"] = "analyse impossible" if verdict is None else \
                 f"{AI_TEXT[verdict['label']]} ({verdict['conf']:.2f})"
+            if verdict and verdict.get("species_text"):
+                entry["ai"] += " — " + verdict["species_text"]
 
     def _log(self, start: float, size: float, duration: float, result: str) -> dict:
         entry = {"time": start, "size": round(size, 1), "duration": round(duration, 1),
