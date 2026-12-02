@@ -15,10 +15,13 @@ dépôt GitHub `Matlecyclotron/mouse-watch`, licence GPL-3.0-or-later.
   API 127.0.0.1:9997, relecture 127.0.0.1:9996) + application Flask/Waitress.
 - Python 3 du système, paquets Debian uniquement (python3-flask, -yaml,
   -waitress, -opencv, -numpy) : pas de pip pour l'application principale.
-- Le tri automatique (MegaDetector) tourne dans un processus séparé
-  (`ai_worker.py`) lancé avec `/opt/rtsp-web/venv-ai/bin/python` (PyTorch CPU,
-  `megadetector`, `yolov9pip`). L'application principale n'importe jamais
-  torch et doit fonctionner sans ce module (`install.sh --sans-ia`).
+- Le tri automatique (MegaDetector) et l'identification des espèces
+  (BioCLIP 2, version 6.2) tournent dans un processus séparé (`ai_worker.py`)
+  lancé avec `/opt/rtsp-web/venv-ai/bin/python` (PyTorch CPU, `megadetector`,
+  `yolov9pip`, `open_clip_torch` épinglé). BioCLIP 2 est découpé à
+  l'installation en `image.pt` et `texte.pt`
+  (`/var/lib/rtsp-web/models/bioclip-2`). L'application principale n'importe
+  jamais torch et doit fonctionner sans ce module (`install.sh --sans-ia`).
 - Photos/extraits écrits d'abord en local puis copiés sur le NAS (autofs,
   `/mnt/nas/cameras`) ; un NAS absent ne doit jamais bloquer la détection.
 
@@ -32,7 +35,7 @@ dépôt GitHub `Matlecyclotron/mouse-watch`, licence GPL-3.0-or-later.
 | `recording.py` | extraits vidéo tirés de l'enregistrement MediaMTX |
 | `stats.py`, `astro.py`, `export.py` | données d'activité, soleil/lune, ODS/CSV |
 | `species.py` | liste des espèces (table `species`) |
-| `ai.py`, `ai_worker.py` | tri automatique MegaDetector |
+| `ai.py`, `ai_worker.py` | tri automatique MegaDetector, identification BioCLIP 2 |
 | `templates/`, `static/` | interface (HTML, CSS, JS sans framework ni build) |
 
 ## Règles
@@ -63,7 +66,7 @@ dépôt GitHub `Matlecyclotron/mouse-watch`, licence GPL-3.0-or-later.
 - Une branche par version en cours de développement, créée depuis `main` ;
   fusion dans `main` puis tag `vX.Y.Z` et release GitHub une fois validée.
 - Feuille de route : version 6.2 = identification des espèces par
-  SpeciesNet ; version 7 = page Statistiques.
+  BioCLIP 2 (SpeciesNet essayé et écarté) ; version 7 = page Statistiques.
 
 ## Tester
 - Syntaxe : `python3 -m py_compile *.py` et `node --check static/*.js`.
