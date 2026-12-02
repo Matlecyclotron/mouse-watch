@@ -236,7 +236,9 @@ class Storage(threading.Thread):
         """Passages, du plus récent au plus ancien.
 
         tag : None (tous), "" (non marqués), "false" (fausses alertes),
-        "!false" (tout sauf les fausses alertes) ou la clé d'une espèce.
+        "!false" (tout sauf les fausses alertes), "?review" (à vérifier :
+        espèce marquée automatiquement, ou propositions sur un passage non
+        marqué) ou la clé d'une espèce.
         Les passages supprimés restent dans l'index pour les statistiques ;
         ils ne sont renvoyés que si include_deleted est vrai."""
         query, args = "SELECT * FROM events WHERE 1=1", []
@@ -247,6 +249,9 @@ class Storage(threading.Thread):
             args.append(camera)
         if tag == "!false":
             query += " AND tag!='false'"
+        elif tag == "?review":
+            query += (" AND ((tag_source='ai' AND tag!='false') "
+                      "OR (tag='' AND sp_state='done'))")
         elif tag is not None:
             query += " AND tag=?"
             args.append(tag)

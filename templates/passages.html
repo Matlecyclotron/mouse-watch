@@ -18,6 +18,7 @@
         <option value="notfalse" selected>Tous sauf fausses alertes</option>
         <option value="">Tous</option>
         <option value="none">Non marqués</option>
+        <option value="review">À vérifier (identification auto)</option>
         <option value="false">Fausses alertes</option>
       </select>
     </label>
@@ -61,6 +62,12 @@
   <div class="photo-wrap" id="viewer-photo">
     <img id="viewer-img" alt="">
     <div class="boxes" id="viewer-boxes" aria-hidden="true"></div>
+  </div>
+  <div class="dialog-bar sp-bar" id="viewer-sp" hidden style="padding-bottom:0">
+    <span class="muted small">Identification :</span>
+    <div class="sp-props" id="viewer-sp-props" role="group" aria-label="Espèces proposées par l'identification automatique"></div>
+    <button type="button" class="btn" id="viewer-confirm" hidden title="Touche C">Confirmer</button>
+    <span class="small muted" id="viewer-sp-note" aria-live="polite"></span>
   </div>
   <div class="dialog-bar" style="padding-bottom:0">
     <span class="muted small">Espèce :</span>

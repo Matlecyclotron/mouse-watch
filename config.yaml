@@ -58,8 +58,9 @@ activity:
   period: day
 
 # Tri automatique des passages par MegaDetector (version 6). Il dit s'il voit un
-# animal, une personne ou un véhicule (il ne reconnaît pas l'espèce) et écarte
-# ainsi les fausses alertes. Installé par install.sh, sauf avec l'option --sans-ia.
+# animal, une personne ou un véhicule et écarte ainsi les fausses alertes ; l'espèce
+# est proposée par BioCLIP 2 (sous-section species). Installé par install.sh, sauf
+# avec l'option --sans-ia.
 # Un marquage fait par vous dans la page Passages n'est jamais modifié.
 ai:
   enabled: true
@@ -71,6 +72,15 @@ ai:
   threads: 2           # cœurs du processeur utilisés par l'analyse
   on_empty: hide       # rien vu : hide (classé fausse alerte, masqué), delete ou keep
   on_person: hide      # personne ou véhicule : hide, delete ou keep
+  # Identification des espèces (version 6.2) par BioCLIP 2, installé avec le tri.
+  # Quand MegaDetector voit un animal, BioCLIP 2 propose son espèce parmi celles
+  # de la liste qui ont un nom latin (Réglages, onglet Espèces) et quelques
+  # espèces courantes en France. Au-dessus du seuil, une espèce de la liste
+  # marque le passage (« auto ») ; sinon, les propositions s'affichent seulement.
+  # Demande environ 5 Go de mémoire vive et d'échange (swap) avec MegaDetector.
+  species:
+    enabled: true
+    threshold: 0.85    # confiance pour le marquage automatique (0,3 à 0,99)
 
 # Valeurs de départ des seuils (bouton « Rétablir les valeurs par défaut »)
 detection_defaults:

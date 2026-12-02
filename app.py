@@ -42,7 +42,7 @@ from recording import Recorder  # noqa: E402
 import export  # noqa: E402
 from stats import Stats  # noqa: E402
 from settings import SettingsError, SettingsStore  # noqa: E402
-from species import GROUPS, SpeciesError, SpeciesStore  # noqa: E402
+from species import GROUPS, REFERENCE_SPECIES, SpeciesError, SpeciesStore  # noqa: E402
 from storage import NasTimeout, Storage  # noqa: E402
 
 __version__ = "6.1.0"
@@ -185,6 +185,8 @@ def create_app(ctx: dict) -> Flask:
             tag = ""                              # passages non marqués
         elif tag == "notfalse":
             tag = "!false"                        # tout sauf les fausses alertes
+        elif tag == "review":
+            tag = "?review"                       # à vérifier (identification auto)
         elif tag is not None and not species.valid_tag(tag):
             abort(400)
         try:
@@ -231,8 +233,14 @@ def create_app(ctx: dict) -> Flask:
     # ------------------------------------------------------------- espèces
     @app.get("/api/species")
     def api_species():
-        # Groupes en liste : l'ordre (oiseaux, mammifères, autres) est conservé
-        return jsonify({"species": species.list(), "groups": list(GROUPS.items())})
+        # Groupes en liste : l'ordre (oiseaux, mammifères, autres) est conservé.
+        # reference : espèces que l'identification peut proposer hors de la liste
+        listed = {s["key"] for s in species.list()}
+        reference = [{"key": k, "name": n, "group": g, "latin": lat}
+                     for k, n, g, lat, _en in REFERENCE_SPECIES if k not in listed]
+        return jsonify({"species": species.list(), "groups": list(GROUPS.items()),
+                        "reference": reference,
+                        "threshold": analyzer.sp_threshold})
 
     @app.post("/api/species")
     def api_species_add():

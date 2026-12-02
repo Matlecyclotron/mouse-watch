@@ -139,13 +139,17 @@
               <dt>Personne, véhicule</dt><dd id="ai-person">…</dd>
               <dt>En attente</dt><dd id="ai-queue">…</dd>
               <dt>Bilan</dt><dd id="ai-counts">…</dd>
+              <dt>Identification des espèces</dt><dd id="sp-state">…</dd>
+              <dt>Marquage automatique</dt><dd id="sp-threshold">…</dd>
+              <dt>Espèces candidates</dt><dd id="sp-candidates">…</dd>
+              <dt>Bilan des espèces</dt><dd id="sp-counts">…</dd>
               <dt>Passages anciens</dt><dd id="ai-backfill">…</dd>
             </dl>
             <div class="row" style="gap:.5rem;align-items:center">
               <button type="button" class="btn" id="ai-backfill-btn" hidden>Analyser les passages anciens</button>
               <span class="small" id="ai-backfill-status" aria-live="polite"></span>
             </div>
-            <p class="muted small" style="margin:0">MegaDetector dit s'il voit un animal, une personne ou un véhicule ; il ne reconnaît pas l'espèce. Commun à toutes les caméras, il se règle dans la section <code>ai</code> du fichier <code>{{ storage_info.config }}</code>. Un marquage fait par vous n'est jamais modifié.</p>
+            <p class="muted small" style="margin:0">MegaDetector dit s'il voit un animal, une personne ou un véhicule. Quand il voit un animal, BioCLIP 2 propose son espèce parmi celles de la liste qui ont un nom latin (onglet Espèces) et quelques espèces courantes en France ; au-dessus du seuil, le passage est marqué automatiquement. Commun à toutes les caméras, le tri se règle dans la section <code>ai</code> du fichier <code>{{ storage_info.config }}</code>. Un marquage fait par vous n'est jamais modifié.</p>
           </section>
       </div>
       <div class="tabpanel panel-narrow" role="tabpanel" id="tab-video" aria-labelledby="tabbtn-video" data-tab="video" hidden>
@@ -198,15 +202,17 @@
       <div class="tabpanel panel-narrow" role="tabpanel" id="tab-especes" aria-labelledby="tabbtn-especes" data-tab="especes" hidden>
 <section class="card card-pad stack" style="gap:.6rem" aria-labelledby="sp-title">
             <div class="row"><h2 id="sp-title">Espèces</h2><span class="spacer"></span><a class="help-link small" href="#aide-especes" data-help="especes">Mode d'emploi</a></div>
-            <p class="muted small" style="margin:0">Liste proposée pour marquer les passages, commune à toutes les caméras. On ne peut retirer qu'une espèce qui ne marque aucun passage.</p>
+            <p class="muted small" style="margin:0">Liste proposée pour marquer les passages, commune à toutes les caméras. On ne peut retirer qu'une espèce qui ne marque aucun passage. Le nom latin permet à l'identification automatique de reconnaître l'espèce ; une espèce sans nom latin n'est jamais proposée.</p>
             <div class="scroll-x" style="max-height:22rem;overflow-y:auto">
               <table class="species-table">
-                <thead><tr><th scope="col">Espèce</th><th scope="col">Passages</th><th scope="col"><span class="visually-hidden">Action</span></th></tr></thead>
+                <thead><tr><th scope="col">Espèce</th><th scope="col">Nom latin</th><th scope="col">Passages</th><th scope="col"><span class="visually-hidden">Action</span></th></tr></thead>
                 <tbody id="species-rows"></tbody>
               </table>
             </div>
             <form class="row" id="sp-form" style="align-items:center;gap:.4rem">
-              <input type="text" id="sp-name" class="btn" maxlength="60" required placeholder="Nouvelle espèce" aria-label="Nom de la nouvelle espèce" style="flex:1 1 9rem;min-width:0">
+              <input type="text" id="sp-name" class="btn" maxlength="60" required placeholder="Nouvelle espèce" aria-label="Nom de la nouvelle espèce" list="sp-known" autocomplete="off" style="flex:1 1 9rem;min-width:0">
+              <datalist id="sp-known"></datalist>
+              <input type="text" id="sp-latin" class="btn" maxlength="120" placeholder="Nom latin (facultatif)" aria-label="Nom latin de la nouvelle espèce (facultatif)" style="flex:1 1 9rem;min-width:0;font-style:italic">
               <select id="sp-group" class="btn" aria-label="Groupe">
                 <option value="oiseau">Oiseaux</option>
                 <option value="mammifere">Mammifères</option>

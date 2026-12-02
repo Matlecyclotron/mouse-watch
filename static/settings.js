@@ -395,7 +395,8 @@
     if (!ai) return;
     if (!ai.enabled) {
       $("#ai-state").textContent = "Désactivé (ai.enabled dans le fichier de configuration)";
-      ["#ai-model", "#ai-threshold", "#ai-empty", "#ai-person", "#ai-queue", "#ai-counts"]
+      ["#ai-model", "#ai-threshold", "#ai-empty", "#ai-person", "#ai-queue", "#ai-counts",
+       "#sp-state", "#sp-threshold", "#sp-candidates", "#sp-counts"]
         .forEach(id => { $(id).textContent = "—"; });
       return;
     }
@@ -410,6 +411,28 @@
     const n = ai.counts;
     $("#ai-counts").textContent = `depuis le démarrage : ${n.animal} animal, ${n.empty} rien vu, ` +
       `${n.person + n.vehicle} personne ou véhicule` + (n.failed ? `, ${n.failed} échec` : "");
+    showSpeciesAi(ai.species);
+  }
+
+  // Identification des espèces (BioCLIP 2)
+  const SP_STATE = { starting: "Préparation (calcul des noms d'espèces)…", ready: "Prête",
+                     error: "Indisponible", off: "Inactive" };
+  function showSpeciesAi(sp) {
+    if (!sp) return;
+    if (!sp.enabled) {
+      $("#sp-state").textContent = "Inactive (modèle BioCLIP 2 absent ou ai.species.enabled: false)";
+      ["#sp-threshold", "#sp-candidates", "#sp-counts"].forEach(id => { $(id).textContent = "—"; });
+      return;
+    }
+    $("#sp-state").textContent = (SP_STATE[sp.state] || sp.state) + (sp.error ? ` : ${sp.error}` : "");
+    $("#sp-threshold").textContent =
+      `espèce de la liste proposée à ${Math.round(sp.threshold * 100)} % ou plus ; en dessous, simple proposition`;
+    $("#sp-candidates").textContent = sp.candidates
+      ? `${sp.listed} de votre liste, ${sp.candidates - sp.listed} de référence (jamais marquées automatiquement)`
+      : "—";
+    const c = sp.counts;
+    $("#sp-counts").textContent = `depuis le démarrage : ${c.auto} marqué${c.auto > 1 ? "s" : ""} automatiquement, ` +
+      `${c.proposed} proposition${c.proposed > 1 ? "s" : ""}` + (c.failed ? `, ${c.failed} échec` : "");
   }
 
   function showBackfill(ai) {
@@ -420,7 +443,7 @@
       btn.textContent = "Arrêter";
     } else {
       $("#ai-backfill").textContent = bf.remaining
-        ? `${bf.remaining} passage${bf.remaining > 1 ? "s" : ""} jamais analysé${bf.remaining > 1 ? "s" : ""}` +
+        ? `${bf.remaining} passage${bf.remaining > 1 ? "s" : ""} à analyser (tri ou espèce)` +
           (bf.error ? ` (dernière reprise interrompue : ${bf.error})` : "")
         : "tous analysés";
       btn.textContent = "Analyser les passages anciens";
@@ -444,8 +467,11 @@
   });
 
   /* ------------------------------------------------------------ espèces */
+  let known = {};                          // nom français → nom latin (espèces de référence)
   async function loadSpecies() {
     const data = await RW.api("/api/species");
+    known = Object.fromEntries((data.reference || []).map(r => [r.name.toLowerCase(), r.latin]));
+    $("#sp-known").replaceChildren(...(data.reference || []).map(r => new Option(r.name)));
     $("#species-rows").replaceChildren(...data.species.map(sp => {
       const tr = document.createElement("tr");
       const name = document.createElement("td");
@@ -454,6 +480,7 @@
       group.className = "muted small";
       group.textContent = ` · ${Object.fromEntries(data.groups)[sp.group] || sp.group}`;
       name.append(group);
+      const latin = latinCell(sp);
       const count = document.createElement("td");
       count.className = "num";
       count.textContent = sp.count;
@@ -473,17 +500,72 @@
         });
         act.append(b);
       }
-      tr.append(name, count, act);
+      tr.append(name, latin, count, act);
       return tr;
     }));
   }
+
+  function latinCell(sp) {
+    const td = document.createElement("td");
+    if (sp.key === "oiseau" || sp.key === "autre") {
+      td.className = "muted small";
+      td.textContent = "catégorie générale";
+      return td;
+    }
+    const text = document.createElement("i");
+    text.className = "latin";
+    text.textContent = sp.latin || "—";
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "btn small-btn";
+    edit.textContent = sp.latin ? "Modifier" : "Ajouter";
+    edit.setAttribute("aria-label", `${sp.latin ? "Modifier" : "Ajouter"} le nom latin de ${sp.name}`);
+    edit.addEventListener("click", () => {
+      const form = document.createElement("form");
+      form.className = "row";
+      form.style.cssText = "gap:.3rem;align-items:center;flex-wrap:nowrap";
+      const input = document.createElement("input");
+      input.type = "text";
+      input.className = "btn";
+      input.maxLength = 120;
+      input.value = sp.latin || "";
+      input.style.cssText = "font-style:italic;min-width:0;width:12rem";
+      input.setAttribute("aria-label", `Nom latin de ${sp.name}`);
+      const ok = document.createElement("button");
+      ok.type = "submit";
+      ok.className = "btn small-btn";
+      ok.textContent = "Enregistrer";
+      form.append(input, ok);
+      form.addEventListener("submit", async e => {
+        e.preventDefault();
+        try {
+          const res = await RW.api(`/api/species/${encodeURIComponent(sp.key)}`, { method: "PUT",
+            body: { latin: input.value } });
+          $("#sp-status").textContent = res.latin
+            ? `Nom latin de « ${sp.name} » : ${res.latin}. Il sera pris en compte par l'identification.`
+            : `« ${sp.name} » n'a plus de nom latin : il ne sera plus proposé par l'identification.`;
+          loadSpecies();
+        } catch (err) { $("#sp-status").textContent = err.message; }
+      });
+      td.replaceChildren(form);
+      input.focus();
+    });
+    td.append(text, " ", edit);
+    return td;
+  }
+  // Nom connu choisi dans les suggestions : son nom latin est proposé
+  $("#sp-name").addEventListener("input", () => {
+    const lat = known[$("#sp-name").value.trim().toLowerCase()];
+    if (lat && !$("#sp-latin").value) $("#sp-latin").value = lat;
+  });
   $("#sp-form").addEventListener("submit", async e => {
     e.preventDefault();
     try {
       const sp = await RW.api("/api/species", { method: "POST",
-        body: { name: $("#sp-name").value, group: $("#sp-group").value } });
+        body: { name: $("#sp-name").value, group: $("#sp-group").value, latin: $("#sp-latin").value } });
       $("#sp-name").value = "";
-      $("#sp-status").textContent = `« ${sp.name} » ajouté.`;
+      $("#sp-latin").value = "";
+      $("#sp-status").textContent = `« ${sp.name} » ajouté` + (sp.latin ? ` (${sp.latin}).` : " (sans nom latin : il ne sera pas proposé par l'identification).");
       loadSpecies();
     } catch (err) { $("#sp-status").textContent = err.message; }
   });
