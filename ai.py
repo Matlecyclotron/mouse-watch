@@ -86,6 +86,7 @@ class Analyzer(threading.Thread):
         self.counts = {"animal": 0, "person": 0, "vehicle": 0, "empty": 0, "failed": 0}
         self.backfill = {"running": False, "done": 0, "total": 0, "error": ""}
         self._backfill_stop = threading.Event()
+        self._labels_dirty = True
         if self.enabled:
             os.makedirs(self.work_dir, exist_ok=True)
             for name in os.listdir(self.work_dir):          # restes d'un arrêt brutal
@@ -117,6 +118,11 @@ class Analyzer(threading.Thread):
             job["paths"].append(path)
         self._queue.put(job)
         return True
+
+    def species_changed(self):
+        """La liste des espèces a changé : les candidats de l'identification
+        seront recalculés avant la prochaine analyse."""
+        self._labels_dirty = True
 
     def status(self) -> dict:
         with self._lock:

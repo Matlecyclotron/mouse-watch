@@ -67,9 +67,20 @@ class Storage(threading.Thread):
                         "ai_json TEXT NOT NULL DEFAULT ''"):
                 self._db.execute(f"ALTER TABLE events ADD COLUMN {ddl}")
             self._db.execute("UPDATE events SET tag_source='user' WHERE tag!=''")
+        if "sp_state" not in columns:            # mise à jour depuis la version 6.1
+            # Identification de l'espèce : sp_state (off, pending, done, failed),
+            # sp_key (espèce la plus probable, de la liste ou de référence),
+            # sp_conf (sa confiance), sp_json (meilleures propositions)
+            for ddl in ("sp_state TEXT NOT NULL DEFAULT 'off'",
+                        "sp_key TEXT NOT NULL DEFAULT ''",
+                        "sp_conf REAL NOT NULL DEFAULT 0",
+                        "sp_json TEXT NOT NULL DEFAULT ''"):
+                self._db.execute(f"ALTER TABLE events ADD COLUMN {ddl}")
+        self._migrate_species()
         # Extraits ou analyses en cours lors d'un arrêt : perdus, la photo reste
         self._db.execute("UPDATE events SET clip_state='failed' WHERE clip_state='pending'")
         self._db.execute("UPDATE events SET ai_state='failed' WHERE ai_state='pending'")
+        self._db.execute("UPDATE events SET sp_state='failed' WHERE sp_state='pending'")
         self._db.commit()
 
         # Un seul fil pour toutes les opérations sur le NAS
@@ -78,6 +89,32 @@ class Storage(threading.Thread):
         self._status_lock = threading.Lock()
         self._status = {"state": "disabled" if not self.nas_dir else "checking",
                         "message": "", "checked": 0, "last_copy": 0}
+
+    def _migrate_species(self):
+        """Version 6.2 : noms latin et anglais dans la table des espèces (créée
+        par SpeciesStore, absente avant la version 6). Les espèces de la liste
+        de départ reçoivent les leurs ; les espèces ajoutées restent sans nom
+        latin tant qu'on ne leur en donne pas."""
+        if not self._db.execute("SELECT 1 FROM sqlite_master WHERE type='table' "
+                                "AND name='species'").fetchone():
+            return
+        columns = {r[1] for r in self._db.execute("PRAGMA table_info(species)")}
+        if "latin" in columns:
+            return
+        from species import DEFAULT_SPECIES, SpeciesStore
+        self._db.execute("ALTER TABLE species ADD COLUMN latin TEXT NOT NULL DEFAULT ''")
+        self._db.execute("ALTER TABLE species ADD COLUMN english TEXT NOT NULL DEFAULT ''")
+        for key, _name, _grp, latin, english in DEFAULT_SPECIES:
+            self._db.execute("UPDATE species SET latin=?, english=? WHERE key=?",
+                             (latin, english, key))
+        # Espèces ajoutées avant la version 6.2 : si le nom français est celui
+        # d'une espèce connue (« Pic épeiche »…), elle reçoit ses noms.
+        for key, name in self._db.execute(
+                "SELECT key, name FROM species WHERE builtin=0").fetchall():
+            match = SpeciesStore._match_reference(name, "")
+            if match:
+                self._db.execute("UPDATE species SET latin=?, english=? WHERE key=?",
+                                 (match[3], match[4], key))
 
     # ------------------------------------------------------------ utilitaires
     def _sql(self, query: str, args=(), fetch=False):
@@ -103,14 +140,17 @@ class Storage(threading.Thread):
     @staticmethod
     def _row(row) -> dict:
         (eid, camera, start, end, size, rel, location, clip_state, tag, deleted,
-         tag_source, ai_state, ai_label, ai_conf, ai_json) = row
+         tag_source, ai_state, ai_label, ai_conf, ai_json,
+         sp_state, sp_key, sp_conf, sp_json) = row
         return {"id": eid, "camera": camera, "start": start, "end": end,
                 "duration": round(end - start, 1), "size": round(size, 1),
                 "file": rel, "location": location, "clip_state": clip_state,
                 "clip": rel[:-4] + ".mp4" if clip_state == "ok" and not deleted else None,
                 "tag": tag, "tag_source": tag_source, "deleted": bool(deleted),
                 "ai": {"state": ai_state, "label": ai_label, "conf": round(ai_conf, 3),
-                       "detections": json.loads(ai_json) if ai_json else []}}
+                       "detections": json.loads(ai_json) if ai_json else []},
+                "species": {"state": sp_state, "key": sp_key, "conf": round(sp_conf, 3),
+                            "top": json.loads(sp_json) if sp_json else []}}
 
     @staticmethod
     def _companions(rel: str) -> list:
@@ -232,6 +272,12 @@ class Storage(threading.Thread):
                   (state, label, float(conf), json.dumps(detections or []), eid))
         if state != "pending":
             self._wake.set()                   # la copie vers le NAS attendait l'analyse
+
+    def set_species_result(self, eid: str, state: str, key: str = "", conf: float = 0.0,
+                           top=None):
+        """Résultat de l'identification : top = [{"key": ..., "score": ...}, ...]."""
+        self._sql("UPDATE events SET sp_state=?, sp_key=?, sp_conf=?, sp_json=? WHERE id=?",
+                  (state, key, float(conf), json.dumps(top or []), eid))
 
     def replace_photo(self, eid: str, frame) -> bool:
         """Remplace la photo d'un passage encore sur le serveur (meilleure image

@@ -238,9 +238,26 @@ def create_app(ctx: dict) -> Flask:
     def api_species_add():
         body = request.get_json(force=True, silent=True) or {}
         try:
-            return jsonify(species.add(body.get("name"), body.get("group", "oiseau")))
+            # reference : espèce proposée par l'identification, reprise telle quelle
+            added = species.add(body.get("name"), body.get("group", "oiseau"),
+                                latin=body.get("latin") or "",
+                                reference=body.get("reference") or "")
         except SpeciesError as exc:
             return jsonify({"error": str(exc)}), 400
+        analyzer.species_changed()
+        return jsonify(added)
+
+    @app.put("/api/species/<key>")
+    def api_species_update(key):
+        if not species.exists(key):
+            abort(404)
+        body = request.get_json(force=True, silent=True) or {}
+        try:
+            updated = species.set_latin(key, body.get("latin") or "")
+        except SpeciesError as exc:
+            return jsonify({"error": str(exc)}), 400
+        analyzer.species_changed()
+        return jsonify(updated)
 
     @app.delete("/api/species/<key>")
     def api_species_delete(key):
@@ -250,6 +267,7 @@ def create_app(ctx: dict) -> Flask:
             species.delete(key)
         except SpeciesError as exc:
             return jsonify({"error": str(exc)}), 409
+        analyzer.species_changed()
         return jsonify({"ok": True})
 
     # ------------------------------------------------------ export des données
