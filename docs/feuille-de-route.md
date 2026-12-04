@@ -3,7 +3,7 @@
 
 ## Point de départ
 
-Les versions 3 à 6.1 sont livrées et fusionnées dans la branche principale ; la dernière publiée sur GitHub (dépôt mouse-watch) est la 6.1.0. La souris ayant quitté son terrier, l'outil s'est ouvert à toute la faune sauvage : la version 6 a apporté le tri automatique par MegaDetector, la version 6.1 le thème sombre, les Réglages en onglets et le mode d'emploi. L'identification des espèces par BioCLIP 2 (version 6.2) est codée sur la branche version-6.2, en attente d'un essai sur le serveur ; la page Statistiques (version 7) suivra.
+Les versions 3 à 6.2 sont livrées et fusionnées dans la branche principale ; la dernière publiée sur GitHub (dépôt mouse-watch) est la 6.1.0. La souris ayant quitté son terrier, l'outil s'est ouvert à toute la faune sauvage : la version 6 a apporté le tri automatique par MegaDetector, la version 6.1 le thème sombre, les Réglages en onglets et le mode d'emploi. La version 6.2 a ajouté l'identification des espèces par BioCLIP 2, validée sur le serveur le 4 décembre 2026 ; la page Statistiques (version 7) suivra.
 
 La version actuelle repose sur deux briques installées sur le serveur Debian :
 
@@ -235,7 +235,7 @@ L'outil passe d'un terrier de souris à toute la faune sauvage, et MegaDetector 
 - Page Réglages répartie en sous-onglets, un par catégorie (seuils, tri automatique, stockage, etc.).
 - Sous-onglet « Mode d'emploi » rappelant le fonctionnement de chaque réglage.
 
-## Version 6.2 (codée, à essayer sur le serveur, branche version-6.2) : identification des espèces par BioCLIP 2
+## Version 6.2 (livrée) : identification des espèces par BioCLIP 2
 
 L'espèce de chaque animal vu par MegaDetector est proposée par [BioCLIP 2](https://huggingface.co/imageomics/bioclip-2) (Imageomics, licence MIT).
 
@@ -250,7 +250,7 @@ L'espèce de chaque animal vu par MegaDetector est proposée par [BioCLIP 2](htt
 
 **Mémoire.** Le serveur est une VM de 2,5 Go de mémoire vive. MegaDetector et BioCLIP 2 réunis occupent environ 2,6 Go : la mémoire d'échange (swap) prend le relais. Mesuré : mêmes réponses, environ 7 s par animal au lieu de 0,8 s. Pour limiter la charge, le modèle publié est découpé à l'installation en une partie image (toujours chargée, lue en place sur le disque) et une partie texte (chargée quelques secondes quand la liste change) ; les noms des espèces sont calculés avec 8 phrases au lieu de 80 (mêmes réponses, 10 fois plus rapide) et gardés en cache.
 
-**Reste à faire avant la publication :** installation sur le serveur (avec au moins 2,5 Go de swap), puis une nuit d'essai en surveillant le direct, les passages manqués et la durée des analyses. Le seuil de 0,85 sera à revoir après quelques semaines, à l'aide des colonnes « Espèce » et « Espèce proposée » des exports.
+**Validée sur le serveur** le 4 décembre 2026 (avec au moins 2,5 Go de swap). Le seuil de 0,85 sera à revoir après quelques semaines, à l'aide des colonnes « Espèce » et « Espèce proposée » des exports.
 
 ## Version 7 : page Statistiques
 
@@ -309,7 +309,7 @@ La qualité de la détection dépend autant de l'installation que du logiciel ; 
 | Collecte des données d'activité : observation, marquage, astronomie, météo, export ODS et CSV | Versions 5 à 5.2 (livrées) | Moyenne | Coordonnées du terrain, accès Internet du serveur (météo) |
 | Faune sauvage : marquage par espèce, période jour ou nuit, tri automatique par MegaDetector | Version 6 (livrée) | Moyenne | Versions 5.2, processeur 64 bits et 2,5 Go de mémoire libre |
 | Interface : thème sombre, Réglages en onglets, mode d'emploi | Version 6.1 (livrée) | Faible | Version 6 |
-| Identification des espèces par BioCLIP 2 | Version 6.2 (codée, essai sur le serveur à faire) | Moyenne | Version 6, environ 5 Go de mémoire vive et d'échange réunies |
+| Identification des espèces par BioCLIP 2 | Version 6.2 (livrée) | Moyenne | Version 6, environ 5 Go de mémoire vive et d'échange réunies |
 | Page Statistiques (par espèce) | Version 7 | Moyenne | Versions 5 et 6, quelques semaines de données |
 | Historique daté des sites (déplacement de la caméra) | Plus tard | Moyenne | Version 5.2 |
 | Commande de l'éclairage par le Pi | Plus tard | Faible | Relais ou transistor sur le Pi |
