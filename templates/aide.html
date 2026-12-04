@@ -55,14 +55,17 @@
   </section>
 
   <section class="card card-pad stack" id="aide-tri" aria-labelledby="h-tri">
-    <h2 id="h-tri">4. Tri automatique (MegaDetector)</h2>
-    <p>Chaque passage enregistré est analysé sur plusieurs images. MegaDetector dit s'il voit un animal, une personne ou un véhicule ; il ne reconnaît pas l'espèce. L'analyse tourne à priorité basse et la copie vers le NAS attend son résultat.</p>
+    <h2 id="h-tri">4. Tri automatique et identification des espèces</h2>
+    <p>Chaque passage enregistré est analysé sur plusieurs images. MegaDetector dit s'il voit un animal, une personne ou un véhicule. Quand il voit un animal, BioCLIP 2 propose son espèce. L'analyse tourne à priorité basse et la copie vers le NAS attend son résultat.</p>
     <ul>
       <li><strong>Animal</strong> : la photo retenue devient l'image où il est le mieux vu ; son cadre s'affiche dans la visionneuse de la page Passages.</li>
       <li><strong>Rien vu</strong>, <strong>personne ou véhicule</strong> : selon le réglage, le passage est classé « fausse alerte (auto) » et masqué, supprimé, ou gardé.</li>
       <li>Un marquage fait par vous n'est jamais modifié.</li>
-      <li><strong>Passages anciens</strong> : le bouton de l'onglet Tri automatique analyse les passages enregistrés avant l'installation du tri (photo et deux images de l'extrait vidéo). Cette reprise passe après les nouveaux passages et ne supprime jamais rien.</li>
+      <li><strong>Espèce</strong> : BioCLIP 2 compare l'animal, dans son cadre, aux espèces de votre liste qui ont un nom latin (onglet Espèces) et à une quarantaine d'espèces courantes en France. Si une espèce de votre liste atteint le seuil (85 % par défaut), le passage est marqué de cette espèce, avec la mention « auto ». Sinon, les trois meilleures propositions s'affichent dans la visionneuse, sans marquage.</li>
+      <li>Une espèce courante absente de votre liste n'est jamais marquée automatiquement ; proposée dans la visionneuse, elle s'ajoute à la liste d'un clic.</li>
+      <li><strong>Passages anciens</strong> : le bouton de l'onglet Tri automatique analyse les passages enregistrés avant l'installation du tri (photo et deux images de l'extrait vidéo), et propose l'espèce des passages déjà reconnus comme « animal ». Cette reprise passe après les nouveaux passages et ne supprime jamais rien.</li>
     </ul>
+    <p class="muted small" style="margin:0">La caméra NoIR fausse les couleurs : l'identification se trompe parfois avec une forte confiance (un chat vu de près de nuit, par exemple). Vérifiez les marquages « auto » avec le filtre « À vérifier » de la page Passages.</p>
     <p>Réglages communs, section <code>ai</code> du fichier de configuration :</p>
     <div class="scroll-x">
       <table>
@@ -75,6 +78,8 @@
           <tr><td><code>threads</code></td><td>Cœurs du processeur utilisés.</td><td>1 à 16</td><td>2</td></tr>
           <tr><td><code>on_empty</code></td><td>Passage où rien n'est vu.</td><td><code>hide</code>, <code>delete</code>, <code>keep</code></td><td><code>hide</code></td></tr>
           <tr><td><code>on_person</code></td><td>Passage avec une personne ou un véhicule.</td><td><code>hide</code>, <code>delete</code>, <code>keep</code></td><td><code>hide</code></td></tr>
+          <tr><td><code>species.enabled</code></td><td>Active l'identification des espèces (BioCLIP 2).</td><td><code>true</code>, <code>false</code></td><td><code>true</code> si installé</td></tr>
+          <tr><td><code>species.threshold</code></td><td>Confiance à partir de laquelle une espèce de votre liste est marquée automatiquement. Plus bas : plus de marquages automatiques, plus d'erreurs à corriger.</td><td>0,3 à 0,99</td><td>0,85</td></tr>
         </tbody>
       </table>
     </div>
@@ -118,9 +123,11 @@
     <dl class="help-dl">
       <dt>Touches 1 à 6</dt><dd>Les six espèces les plus marquées (visionneuse ouverte).</dd>
       <dt>X / 0</dt><dd>Fausse alerte / non marqué.</dd>
+      <dt>C</dt><dd>Confirme un marquage fait automatiquement : il devient le vôtre et sort du filtre « À vérifier ».</dd>
+      <dt>À vérifier</dt><dd>Filtre « Marquage » de la page Passages : passages marqués automatiquement d'une espèce, et passages non marqués qui ont des propositions.</dd>
       <dt>Flèches gauche et droite</dt><dd>Passage plus récent ou plus ancien.</dd>
       <dt>Sélectionner</dt><dd>Coche plusieurs passages (une journée entière, ou une plage avec Maj + clic) pour les marquer, les télécharger en ZIP ou les supprimer, jusqu'à 500 à la fois.</dd>
     </dl>
-    <p class="muted small" style="margin:0">La liste des espèces est commune à toutes les caméras. « Nouvelle espèce… » dans la visionneuse, ou l'onglet Espèces, l'enrichit ; seule une espèce qui ne marque aucun passage peut être retirée.</p>
+    <p class="muted small" style="margin:0">La liste des espèces est commune à toutes les caméras. « Nouvelle espèce… » dans la visionneuse, ou l'onglet Espèces, l'enrichit ; seule une espèce qui ne marque aucun passage peut être retirée. Le nom latin (onglet Espèces) sert à l'identification automatique : une espèce sans nom latin n'est jamais proposée. Pour une espèce courante, il est rempli automatiquement.</p>
   </section>
 </article>

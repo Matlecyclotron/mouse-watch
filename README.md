@@ -5,8 +5,8 @@
 Self-hosted wildlife camera trap for the local network, running on Debian:
 live view of RTSP cameras in the browser, motion detection, a photo and
 video clip of each passage, automatic false-alarm filtering with
-MegaDetector, tagging by species, and exportable activity data (times, sun,
-moon, weather).
+MegaDetector, automatic species identification with BioCLIP 2, tagging by
+species, and exportable activity data (times, sun, moon, weather).
 
 > The repository is named mouse-watch; the application installs under its
 > technical name, rtsp-web (service, folders and configuration).
@@ -18,7 +18,7 @@ moon, weather).
 Raspberry Pi + camera          Debian server                                   Browsers
 (MediaMTX)          ──RTSP──►  MediaMTX (relay) ──WebRTC / HLS───────────────► Live view, Passages,
                                rtsp-web: detection (OpenCV), web UI :8080       Settings
-                                   │      └─ automatic sorting (MegaDetector, optional)
+                                   │      └─ automatic sorting and species (MegaDetector, BioCLIP 2, optional)
                                    └── photos and video clips ──► local disk ──► NAS (autofs)
 ```
 
@@ -47,12 +47,18 @@ Raspberry Pi + camera          Debian server                                   B
   whether it sees an animal, a person or a vehicle. Passages where it sees
   nothing (shadow, leaf, light change) are tagged as false alarms and
   hidden; the kept photo becomes the frame where the animal is best seen.
+- **Species identification** (version 6.2): when MegaDetector sees an
+  animal, [BioCLIP 2](https://huggingface.co/imageomics/bioclip-2)
+  suggests its species among those of your list and some forty species
+  common in France. Above a confidence threshold, the passage is tagged
+  automatically ("auto"); otherwise the suggestions are shown in the viewer,
+  one click away.
 
 ## Installing or upgrading (Debian 12 or 13)
 
 ```bash
-curl -L -o mouse-watch-6.1.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.1.0.tar.gz
-tar xzf mouse-watch-6.1.0.tar.gz && cd mouse-watch-6.1.0
+curl -L -o mouse-watch-6.2.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.2.0.tar.gz
+tar xzf mouse-watch-6.2.0.tar.gz && cd mouse-watch-6.2.0
 sudo ./install.sh            # or: sudo ./install.sh --sans-ia (without AI)
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -63,7 +69,7 @@ Git on the server, after `gh auth login`:
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v6.1.0
+cd mouse-watch && git checkout v6.2.0
 ```
 
 Then open `http://<server-address>:8080/`.
@@ -73,12 +79,23 @@ from the Debian repositories, creates two system users and two services
 started at boot: `mediamtx` and `rtsp-web`. It keeps an existing
 `/etc/rtsp-web/config.yaml` and reports anything missing for version 6.
 
-Unless run with `--sans-ia`, it also installs automatic sorting: a separate
-Python environment (`/opt/rtsp-web/venv-ai`) with the CPU build of PyTorch
-and the `megadetector` library, and the model weights in
-`/var/lib/rtsp-web/models` (about 1.5 GB in total, downloaded once). This
-requires a 64-bit processor (amd64 or arm64) and about 2.5 GB of free RAM
-for the analysis.
+Unless run with `--sans-ia`, it also installs automatic sorting and species
+identification: a separate Python environment (`/opt/rtsp-web/venv-ai`) with
+the CPU build of PyTorch and the `megadetector` and `open_clip_torch`
+libraries, and the model weights in `/var/lib/rtsp-web/models` (about 3.5 GB
+downloaded once, 3 GB on disk). This requires a 64-bit processor (amd64 or
+arm64). The analysis uses about 2.6 GB of memory: with less RAM, swap takes
+over, which still gives the same results but more slowly (about 7 s instead
+of 1 s per animal). The script warns if RAM and swap together are below
+5 GB.
+
+**From version 6.1**: run `sudo ./install.sh` again. It downloads BioCLIP 2
+(1.7 GB, verified) and prepares it once. The species of the initial list
+receive their Latin name, as do the species you added if their French name
+is a known one; you can give the others a Latin name in the *Espèces* tab.
+The *Analyser les passages anciens* button also identifies the species of
+passages already sorted as "animal". On a server with little RAM, add swap
+first (at least 2.5 GB for 2.5 GB of RAM).
 
 **From version 5**: run `sudo ./install.sh` again. The *souris* (mouse) and
 *autre animal* (other animal) tags are carried over into the species list.
@@ -138,6 +155,9 @@ ai:
   enabled: true                          # automatic sorting with MegaDetector
   model: /var/lib/rtsp-web/models/md_v1000.0.0-redwood.pt
   on_empty: hide                         # nothing seen: hidden as a false alarm
+  species:
+    enabled: true                        # species identification with BioCLIP 2
+    threshold: 0.85                      # confidence for automatic tagging
 
 cameras:
   - id: jardin
@@ -203,7 +223,7 @@ light changes. Each passage it keeps is therefore handed to MegaDetector, a
 free model (MIT licence) trained on millions of camera-trap images. It
 reports whether it sees an **animal**, a **person** or a **vehicle**, with
 a confidence score and the object's bounding box. It does not identify the
-species: you do.
+species: BioCLIP 2 does (next section).
 
 - Three frames of each passage are analysed (the largest detected blob and
   two others spread over its duration); an animal seen on any one of them
@@ -246,6 +266,51 @@ status, the average time per passage and the totals since startup; the
 *Dernières détections* table gives the verdict for each passage, including
 in *Observation* mode (useful when tuning thresholds).
 
+## Species identification (BioCLIP 2)
+
+When MegaDetector sees an animal, its box is handed to
+[BioCLIP 2](https://huggingface.co/imageomics/bioclip-2) (Imageomics, MIT
+licence), a model trained on more than 200 million images of living
+things. Rather than guessing among thousands of species, it compares the
+animal with a closed list of candidates:
+
+- the species of your list that have a **Latin name** (*Espèces* tab of
+  *Réglages*; the initial list has them, *Oiseau* and *Autre animal* are
+  general categories and are never suggested);
+- about forty **reference species** common in France (woodpeckers, wren,
+  redstart, weasel, beech marten, voles…), so that an animal missing from
+  your list is not forced onto the closest species of the list.
+
+The decision:
+
+- a species of your list reaching the threshold (0.85 by default) **tags the
+  passage** with "auto"; check these tags with the *À vérifier* (to check)
+  filter of the Passages page, and confirm them with the *Confirmer* button
+  (key C) or pick another species;
+- otherwise, the three best suggestions are shown in the viewer, with their
+  Latin name and confidence; a click tags the passage, and a reference
+  species is added to your list at the same time;
+- your own tags are never changed; a reference species is never tagged
+  automatically.
+
+With a NoIR camera, colours are off and the identification sometimes errs
+with high confidence (a cat seen up close at night taken for a weasel, in
+our tests). In tests on real photos from the trap, the right species came
+first for 6 photos out of 7 (a small sample), with no wrong automatic tag.
+
+Settings, in the `ai.species` section of `config.yaml`:
+
+| Key | Role | Default |
+| --- | --- | --- |
+| `enabled` | turns identification on | `true` if installed |
+| `threshold` | confidence from which a species of the list tags the passage (0.3 to 0.99); lower: more automatic tags, more errors to correct | 0.85 |
+
+To fit in little memory, the published model is split at installation
+into an image part (always loaded, read from disk as needed) and a text
+part (loaded for a few seconds when the species list changes); the species
+names are computed once and cached. Allow about 1 s per animal with enough
+RAM, 7 s when swap is used.
+
 ## Activity data
 
 The application collects what is needed to study activity over time: number
@@ -264,6 +329,8 @@ of passages, their times, and their context.
 - **Species**: in **Passages**, the viewer offers the six most-tagged
   species (keys 1 to 6), the full list, *Fausse alerte* (false alarm, key X)
   and *Non marqué* (untagged, key 0); arrow keys move to the next passage.
+  Key C confirms an automatic tag; the *À vérifier* filter lists automatic
+  tags and untagged passages with suggestions.
   *Nouvelle espèce…* adds a species; the list can also be managed in
   *Réglages*. The initial list covers common garden birds and mammals.
   False alarms are excluded from the data. Deleting a photo keeps the
@@ -287,8 +354,9 @@ The **Télécharger les données** (download data) button on the Passages page
 lets you choose the period, camera, passages to keep and format:
 
 - **LibreOffice spreadsheet (.ods)**: a workbook with three sheets,
-  *Passages* (one row per passage, with the species, who tagged it and the
-  detector's verdict), *Jours* or *Nuits* (one row per day or night,
+  *Passages* (one row per passage, with the species and its Latin name, who
+  tagged it, the detector's verdict and the species suggested by the
+  identification with its confidence), *Jours* or *Nuits* (one row per day or night,
   including those with no passage, with passages per species) and *Notice*
   (meaning of each column);
 - **CSV (.zip)**: the same tables as text files.
@@ -361,12 +429,13 @@ curl http://localhost:8080/healthz
 - **Codec**: WebRTC plays H.264 everywhere; H.265 only plays in some
   browsers.
 - **Load**: detection decodes the full camera stream; the analysis itself,
-  done at 320 pixels wide, is lightweight. Automatic sorting uses two cores
-  for a few seconds per passage and about 2.5 GB of RAM; if passages arrive
-  faster than it can process them, they wait their turn (up to 200).
-- **Species**: MegaDetector does not identify species; automatic
-  identification (SpeciesNet) is planned for a later version. With a NoIR
-  camera, colours are off, which will make bird identification harder.
+  done at 320 pixels wide, is lightweight. Automatic sorting and species
+  identification use two cores for a few seconds per passage and about
+  2.6 GB of memory (RAM, or swap at a slower pace); if passages arrive
+  faster than they can be processed, they wait their turn (up to 200).
+- **Species**: identification only chooses among the candidate species
+  (your list and the reference species). With a NoIR camera, colours are
+  off: check automatic tags, especially at night.
 - **Server disk**: the video buffer uses 1 to 2 GB per hour and per camera
   in 1080p, i.e. 0.5 to 1 GB with the default setting. Each clip weighs 1 to
   3 MB on the NAS.
@@ -385,9 +454,9 @@ curl http://localhost:8080/healthz
 | `stats.py` | observation periods, weather, activity data tables |
 | `astro.py` | sun and moon, computed locally |
 | `export.py` | ODS (LibreOffice) and CSV export |
-| `species.py` | species list |
-| `ai.py` | automatic sorting: queue, decision, actions |
-| `ai_worker.py` | MegaDetector process, run inside `venv-ai` |
+| `species.py` | species list, Latin names, reference species |
+| `ai.py` | automatic sorting and species identification: queue, decision, actions |
+| `ai_worker.py` | MegaDetector and BioCLIP 2 process, run inside `venv-ai` |
 | `templates/`, `static/` | web interface |
 
 ## Development

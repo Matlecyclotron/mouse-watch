@@ -5,7 +5,8 @@
 # Debian 12 / 13 (amd64, arm64, armhf)
 #
 #   sudo ./install.sh            installation complète, avec le tri automatique
-#                                (MegaDetector, environ 1,5 Go la première fois)
+#                                (MegaDetector et BioCLIP 2, environ 3,5 Go à
+#                                télécharger la première fois)
 #   sudo ./install.sh --sans-ia  sans le tri automatique
 set -euo pipefail
 
@@ -31,6 +32,14 @@ declare -A MD_SHA256=(
   [md_v1000.0.0-redwood.pt]=acd98883074f7ea31d5c69ff0492e723f55f83bed8baa7dd3e248e11a6d0e545
   [md_v1000.0.0-cedar.pt]=48f72a8b086dfd6a3ef6defaef422bd4a250b9084981044dcc2bb35764c93ca5
 )
+# Identification des espèces : BioCLIP 2 (Imageomics, licence MIT), version épinglée
+OPENCLIP_VERSION=4.2.2
+BIOCLIP_URL=https://huggingface.co/imageomics/bioclip-2/resolve/2957b322090f9cb17ae72c71981c7218a28d81e0
+declare -A BIOCLIP_SHA256=(
+  [open_clip_config.json]=1bf947e96e943fe50efd5c3e26c37f843a2fa3c358967719a68c8a6d17ce68c8
+  [open_clip_model.safetensors]=b7b2bf6fbc95799e42630e394cf95803892ab447c1a8ab629dbc82fbeaf7dfef
+)
+BIOCLIP_DIR="$MODELS/bioclip-2"
 VERSION=$(grep -oP '__version__ = "\K[^"]+' "$SRC/app.py")
 
 case "$(dpkg --print-architecture)" in
@@ -85,10 +94,17 @@ if [[ ! -s "$APP/static/hls.min.js" ]]; then
 fi
 
 if [[ $WITH_AI -eq 1 ]]; then
-  echo "==> Tri automatique (MegaDetector)"
+  echo "==> Tri automatique (MegaDetector) et identification des espèces (BioCLIP 2)"
   MEM_MB=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
-  if [[ "$MEM_MB" -lt 3500 ]]; then
-    echo "    ATTENTION : ${MEM_MB} Mo de mémoire vive ; l'analyse en demande environ 2,5 Go."
+  SWAP_MB=$(awk '/SwapTotal/ {print int($2/1024)}' /proc/meminfo)
+  # MegaDetector et BioCLIP 2 réunis occupent environ 2,6 Go. Avec moins de
+  # mémoire vive, la mémoire d'échange (swap) prend le relais : l'analyse
+  # reste juste mais devient plus lente (environ 7 s par animal au lieu de 1 s).
+  if [[ $((MEM_MB + SWAP_MB)) -lt 5000 ]]; then
+    echo "    ATTENTION : ${MEM_MB} Mo de mémoire vive et ${SWAP_MB} Mo d'échange (swap) ;"
+    echo "    l'analyse en demande environ 5 Go en tout. Ajoutez de la mémoire ou de la swap."
+  elif [[ "$MEM_MB" -lt 4000 ]]; then
+    echo "    Info : ${MEM_MB} Mo de mémoire vive ; l'analyse passera en partie par la swap (plus lente)."
   fi
   # Environnement Python séparé : PyTorch (version processeur, sans carte
   # graphique) et la bibliothèque megadetector, sans toucher au Python du système.
@@ -98,8 +114,9 @@ if [[ $WITH_AI -eq 1 ]]; then
     echo "    PyTorch (version processeur), téléchargement d'environ 250 Mo…"
     "$VENV_AI/bin/pip" install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
   fi
-  echo "    Bibliothèque megadetector…"
-  "$VENV_AI/bin/pip" install -q --upgrade "megadetector>=10,<11" "yolov9pip>=0.0.4"
+  echo "    Bibliothèques megadetector et open_clip…"
+  "$VENV_AI/bin/pip" install -q --upgrade "megadetector>=10,<11" "yolov9pip>=0.0.4" \
+    "open_clip_torch==$OPENCLIP_VERSION"
   install -d -o rtsp-web -g rtsp-web -m 750 /var/lib/rtsp-web "$MODELS"
   for f in "${!MD_SHA256[@]}"; do
     if ! echo "${MD_SHA256[$f]}  $MODELS/$f" | sha256sum -c --status 2>/dev/null; then
@@ -111,6 +128,39 @@ if [[ $WITH_AI -eq 1 ]]; then
     fi
   done
   chown rtsp-web:rtsp-web "$MODELS"/*.pt
+
+  # BioCLIP 2 : le modèle publié (1,7 Go) est découpé une fois en deux parties
+  # (image.pt, texte.pt) que l'analyse charge séparément, pour tenir dans peu
+  # de mémoire vive ; le fichier publié est ensuite effacé.
+  STAMP="$BIOCLIP_DIR/source.sha256"
+  if [[ ! -s "$BIOCLIP_DIR/image.pt" || ! -s "$BIOCLIP_DIR/texte.pt" ]] \
+     || [[ "$(cat "$STAMP" 2>/dev/null)" != "${BIOCLIP_SHA256[open_clip_model.safetensors]}" ]]; then
+    FREE_MB=$(df -BM --output=avail "$MODELS" | tail -1 | tr -dc '0-9')
+    if [[ -n "$FREE_MB" && "$FREE_MB" -lt 3600 ]]; then
+      echo "    ATTENTION : ${FREE_MB} Mo libres sous $MODELS ; la préparation de BioCLIP 2 en demande 3,5 Go." >&2
+    fi
+    SRC_BC="$BIOCLIP_DIR/source"
+    install -d -o rtsp-web -g rtsp-web -m 750 "$BIOCLIP_DIR" "$SRC_BC"
+    for f in "${!BIOCLIP_SHA256[@]}"; do
+      if ! echo "${BIOCLIP_SHA256[$f]}  $SRC_BC/$f" | sha256sum -c --status 2>/dev/null; then
+        echo "    BioCLIP 2 : $f…"
+        curl -fL --progress-bar "$BIOCLIP_URL/$f" -o "$SRC_BC/$f.part"
+        echo "${BIOCLIP_SHA256[$f]}  $SRC_BC/$f.part" | sha256sum -c --status \
+          || { rm -f "$SRC_BC/$f.part"; echo "Fichier $f corrompu (empreinte incorrecte)." >&2; exit 1; }
+        mv "$SRC_BC/$f.part" "$SRC_BC/$f"
+      fi
+    done
+    chown -R rtsp-web:rtsp-web "$BIOCLIP_DIR"
+    echo "    Préparation de BioCLIP 2…"
+    if runuser -u rtsp-web -- env XDG_CACHE_HOME=/tmp TORCH_HOME=/tmp \
+         "$VENV_AI/bin/python" -I "$APP/ai_worker.py" --prepare-species "$SRC_BC" "$BIOCLIP_DIR"; then
+      echo "${BIOCLIP_SHA256[open_clip_model.safetensors]}" > "$STAMP"
+      chown rtsp-web:rtsp-web "$STAMP"
+      rm -rf "$SRC_BC"
+    else
+      echo "    ATTENTION : préparation de BioCLIP 2 impossible ; l'identification des espèces restera inactive." >&2
+    fi
+  fi
   echo "    Vérification du chargement du modèle…"
   printf '' | runuser -u rtsp-web -- env XDG_CACHE_HOME=/tmp TORCH_HOME=/tmp YOLO_CONFIG_DIR=/tmp \
       MPLCONFIGDIR=/tmp "$VENV_AI/bin/python" -I "$APP/ai_worker.py" \

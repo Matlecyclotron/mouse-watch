@@ -3,7 +3,7 @@
 
 ## Point de départ
 
-Les versions 3 à 5.2 sont codées ; les versions 3 et 4 sont publiées sur GitHub (dépôt mouse-watch). La souris ayant quitté son terrier, l'outil s'ouvre à toute la faune sauvage : la version 6 (faune sauvage et tri automatique par MegaDetector) est codée et en test sur la branche faune. L'identification des espèces (SpeciesNet, version 6.1) et la page Statistiques (version 7) suivront.
+Les versions 3 à 6.2 sont livrées et fusionnées dans la branche principale ; la dernière publiée sur GitHub (dépôt mouse-watch) est la 6.1.0. La souris ayant quitté son terrier, l'outil s'est ouvert à toute la faune sauvage : la version 6 a apporté le tri automatique par MegaDetector, la version 6.1 le thème sombre, les Réglages en onglets et le mode d'emploi. La version 6.2 a ajouté l'identification des espèces par BioCLIP 2, validée sur le serveur le 4 décembre 2026 ; la page Statistiques (version 7) suivra.
 
 La version actuelle repose sur deux briques installées sur le serveur Debian :
 
@@ -129,7 +129,7 @@ L'activation par caméra et les marges se règlent dans l'interface et sont cons
 
 **Tests prévus.** Même méthode que pour la version 3 : caméra simulée traversée par un objet, vérification que l'extrait couvre bien 2 s avant et après le passage, NAS débranché, redémarrage de MediaMTX pendant un passage. Le format exact des requêtes du service de relecture sera vérifié sur la version de MediaMTX installée (v1.21.3).
 
-## Version 4.1 (codée) : actions groupées sur les passages
+## Version 4.1 (livrée) : actions groupées sur les passages
 
 Mise à jour de la branche principale, indépendante de la version 5.
 
@@ -141,7 +141,7 @@ Mise à jour de la branche principale, indépendante de la version 5.
 
 Reporté dans la version 5.1, avec un marquage groupé en plus.
 
-## Version 5 (codée, en test sur une branche) : collecte des données d'activité
+## Version 5 (livrée) : collecte des données d'activité
 
 Objectif : enregistrer dès que possible des données fiables et comparables dans le temps, avant même de les présenter en graphiques. Plus la collecte commence tôt, plus les séries seront longues.
 
@@ -190,7 +190,7 @@ weather:
   enabled: true        # récupération quotidienne depuis Open-Meteo
 ```
 
-## Version 5.1 (codée, en test sur la branche version-5) : fusion des versions 4.1 et 5
+## Version 5.1 (livrée) : fusion des versions 4.1 et 5
 
 La branche version-5 reçoit les actions groupées de la 4.1, adaptées aux données d'activité :
 
@@ -200,7 +200,7 @@ La branche version-5 reçoit les actions groupées de la 4.1, adaptées aux donn
 
 La publication se fait par une fusion Git de main dans version-5 ; les sept fichiers en conflit sont remplacés par leur version fusionnée.
 
-## Version 5.2 (codée) : rappel des paramètres météo dans les Réglages
+## Version 5.2 (livrée) : rappel des paramètres météo dans les Réglages
 
 Une carte « Données d'activité » dans la page Réglages rappelle :
 
@@ -209,7 +209,7 @@ Une carte « Données d'activité » dans la page Réglages rappelle :
 - la maille de calcul réellement utilisée par le modèle (position et altitude), renvoyée par Open-Meteo ;
 - la date et l'heure de la dernière mise à jour, la dernière heure de données disponible et, le cas échéant, l'erreur de la dernière tentative.
 
-## Version 6 (codée, en test sur la branche faune) : faune sauvage et tri automatique
+## Version 6 (livrée) : faune sauvage et tri automatique
 
 L'outil passe d'un terrier de souris à toute la faune sauvage, et MegaDetector écarte les fausses alertes sans intervention.
 
@@ -229,21 +229,28 @@ L'outil passe d'un terrier de souris à toute la faune sauvage, et MegaDetector 
 - Exports : espèce, auteur du marquage et verdict du détecteur par passage ; feuille Jours (ou Nuits) avec le nombre de passages par espèce ; filtre par espèce.
 - Seuils de départ adaptés aux oiseaux : taille minimale 2 %, persistance 2, délai 20 s.
 
-Version 6.1.0 (codée) : modifications de l'interface
+## Version 6.1 (livrée) : modifications de l'interface
 
-Prévoir un mode sombre systématique
+- Thème sombre systématique.
+- Page Réglages répartie en sous-onglets, un par catégorie (seuils, tri automatique, stockage, etc.).
+- Sous-onglet « Mode d'emploi » rappelant le fonctionnement de chaque réglage.
 
-Modifier l'interface des réglages : créer des sous-onglets pour chacune des catégories de modifications (par ex. : seuils, tri automatique, stockage, etc.)
+## Version 6.2 (livrée) : identification des espèces par BioCLIP 2
 
-Ajouter un sous-onglet "mode d'emploi" avec un rappel du fonctionnement de chaque fonction des paramètres possibles.
+L'espèce de chaque animal vu par MegaDetector est proposée par [BioCLIP 2](https://huggingface.co/imageomics/bioclip-2) (Imageomics, licence MIT).
 
-## Version 6.2 (prévue) : identification des espèces par SpeciesNet
+**SpeciesNet écarté.** Prévu au départ, [SpeciesNet](https://github.com/google/cameratrapai) a été essayé le 1er décembre 2026 sur 7 photos réelles du piège : il ne donne jamais l'espèce, seulement « oiseau » ou « mammifère », et classe au hasard les animaux partiellement hors champ. Il est entraîné sur des pièges classiques placés à 1 ou 2 m ; nos images sont des gros plans du sol, en couleurs faussées par la caméra NoIR. Trois de nos espèces courantes (mésanges charbonnière et bleue, accenteur mouchet) manquent même à ses étiquettes.
 
-Si le tri par MegaDetector donne satisfaction, [SpeciesNet](https://github.com/google/cameratrapai) (Google, plus de 2 000 espèces, filtrage géographique pour la France) proposera l'espèce de chaque animal détecté.
+**BioCLIP 2 en liste fermée.** BioCLIP 2 compare l'animal à une liste de candidats : les espèces de la liste qui ont un nom latin, plus 42 espèces de référence courantes en France. Sur les 7 photos, la bonne espèce arrive en tête 6 fois ; le chat vu de près de nuit est pris pour une belette.
 
-- Même processus séparé que MegaDetector, qui fournit déjà le cadre de l'animal.
-- L'espèce proposée est marquée « auto » avec sa confiance ; l'utilisateur confirme ou corrige, et son marquage prime toujours.
-- Limite : la caméra NoIR fausse les couleurs, ce qui gênera la reconnaissance des oiseaux ; les résultats seront à vérifier sur les premières semaines.
+- Une espèce de la liste à 0,85 ou plus marque le passage (« auto ») ; sinon, les trois meilleures propositions s'affichent dans la visionneuse. Une espèce de référence n'est jamais marquée automatiquement ; choisie, elle s'ajoute à la liste.
+- Le marquage de l'utilisateur prime toujours. Filtre « À vérifier » et bouton « Confirmer » (touche C) dans la page Passages.
+- Nom latin et nom anglais dans la table des espèces : le texte « nom latin (nom anglais) » donne des réponses nettement plus sûres que le latin seul. Le nom anglais ne s'affiche jamais ; l'interface montre « nom français — nom latin ».
+- Exports : nom latin, espèce proposée et confiance.
+
+**Mémoire.** Le serveur est une VM de 2,5 Go de mémoire vive. MegaDetector et BioCLIP 2 réunis occupent environ 2,6 Go : la mémoire d'échange (swap) prend le relais. Mesuré : mêmes réponses, environ 7 s par animal au lieu de 0,8 s. Pour limiter la charge, le modèle publié est découpé à l'installation en une partie image (toujours chargée, lue en place sur le disque) et une partie texte (chargée quelques secondes quand la liste change) ; les noms des espèces sont calculés avec 8 phrases au lieu de 80 (mêmes réponses, 10 fois plus rapide) et gardés en cache.
+
+**Validée sur le serveur** le 4 décembre 2026 (avec au moins 2,5 Go de swap). Le seuil de 0,85 sera à revoir après quelques semaines, à l'aide des colonnes « Espèce » et « Espèce proposée » des exports.
 
 ## Version 7 : page Statistiques
 
@@ -298,10 +305,11 @@ La qualité de la détection dépend autant de l'installation que du logiciel ; 
 | --- | --- | --- | --- |
 | Détection de mouvement et photo, avec sélecteur dans l'interface | Version 3 (livrée) | Moyenne | Mise au point, éclairage, montage du NAS |
 | Module d'enregistrement vidéo (2 s avant et après) | Version 4 (livrée) | Moyenne | MediaMTX (enregistrement et relecture), version 3 |
-| Actions groupées sur les passages (téléchargement ZIP, suppression) | Version 4.1 (codée) | Faible | Version 4 |
-| Collecte des données d'activité : observation, marquage, astronomie, météo, export ODS et CSV | Versions 5 à 5.2 (codées) | Moyenne | Coordonnées du terrain, accès Internet du serveur (météo) |
-| Faune sauvage : marquage par espèce, période jour ou nuit, tri automatique par MegaDetector | Version 6 (codée, en test sur la branche faune) | Moyenne | Versions 5.2, processeur 64 bits et 2,5 Go de mémoire libre |
-| Identification des espèces par SpeciesNet | Version 6.1 (prévue) | Moyenne | Version 6 validée à l'usage |
+| Actions groupées sur les passages (téléchargement ZIP, suppression) | Version 4.1 (livrée) | Faible | Version 4 |
+| Collecte des données d'activité : observation, marquage, astronomie, météo, export ODS et CSV | Versions 5 à 5.2 (livrées) | Moyenne | Coordonnées du terrain, accès Internet du serveur (météo) |
+| Faune sauvage : marquage par espèce, période jour ou nuit, tri automatique par MegaDetector | Version 6 (livrée) | Moyenne | Versions 5.2, processeur 64 bits et 2,5 Go de mémoire libre |
+| Interface : thème sombre, Réglages en onglets, mode d'emploi | Version 6.1 (livrée) | Faible | Version 6 |
+| Identification des espèces par BioCLIP 2 | Version 6.2 (livrée) | Moyenne | Version 6, environ 5 Go de mémoire vive et d'échange réunies |
 | Page Statistiques (par espèce) | Version 7 | Moyenne | Versions 5 et 6, quelques semaines de données |
 | Historique daté des sites (déplacement de la caméra) | Plus tard | Moyenne | Version 5.2 |
 | Commande de l'éclairage par le Pi | Plus tard | Faible | Relais ou transistor sur le Pi |

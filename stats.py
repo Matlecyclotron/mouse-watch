@@ -24,6 +24,7 @@ import urllib.parse
 import urllib.request
 
 import astro
+from species import REFERENCE_SPECIES
 
 log = logging.getLogger("rtsp-web.stats")
 
@@ -57,11 +58,19 @@ def passage_columns(period: str) -> list:
         ("camera", "Caméra", 3.0, "Nom de la caméra."),
         ("espece", "Espèce", 4.0, "Marquage du passage : espèce, « non identifié » ou "
          "« fausse alerte »."),
-        ("marque_par", "Marqué par", 2.4, "« vous » (page Passages) ou « IA » (détecteur "
-         "automatique). Vide : passage non marqué."),
+        ("espece_latin", "Nom latin", 3.8, "Nom latin de l'espèce marquée. Vide : catégorie "
+         "générale (oiseau, autre animal), espèce sans nom latin ou passage non marqué."),
+        ("marque_par", "Marqué par", 2.4, "« vous » (page Passages) ou « IA » (tri ou "
+         "identification automatique). Vide : passage non marqué."),
         ("ia", "Détecteur IA", 2.6, "Verdict de MegaDetector : animal, personne, véhicule ou rien. "
          "Vide : pas d'analyse."),
         ("ia_confiance", "Confiance IA", 2.4, "Confiance du détecteur dans ce verdict (0 à 1)."),
+        ("espece_proposee", "Espèce proposée", 4.0, "Espèce la plus probable selon "
+         "l'identification automatique (BioCLIP 2), qu'elle ait servi au marquage ou non ; elle "
+         "peut différer de la colonne Espèce si vous avez corrigé. Vide : pas d'identification."),
+        ("espece_confiance", "Confiance espèce", 2.6, "Confiance de l'identification dans "
+         "l'espèce proposée (0 à 1). Au-dessus du seuil (0,85 par défaut), une espèce de la liste "
+         "marque le passage automatiquement."),
         ("duree_s", "Durée (s)", 2.2, "Durée du passage, en secondes."),
         ("taille_pct", "Taille (%)", 2.2, "Plus grande part de l'image occupée par l'objet détecté."),
         ("video", "Vidéo", 1.8, "Un extrait vidéo a été enregistré."),
@@ -399,6 +408,15 @@ class Stats(threading.Thread):
         names["false"] = "fausse alerte"
         return names
 
+    def _species_details(self):
+        """(noms latins, noms français des espèces de référence) par clé."""
+        latin, ref_names = {}, {}
+        for key, name, _grp, lat, _en in REFERENCE_SPECIES:
+            latin[key], ref_names[key] = lat, name
+        if self.species:
+            latin.update({sp["key"]: sp["latin"] for sp in self.species.list()})
+        return latin, ref_names
+
     def _events(self, since=None, until=None, camera=None, species=None) -> list:
         """Passages retenus : hors fausses alertes ; species = « * » pour les seuls
         passages identifiés, ou la clé d'une espèce."""
@@ -415,11 +433,12 @@ class Stats(threading.Thread):
     def passages(self, since=None, until=None, camera=None, species=None) -> list:
         rows, units = [], {}
         names = self._species_names()
+        latin, ref_names = self._species_details()
         night = self.period == "night"
         for ev in self._events(since, until, camera, species):
             ts = ev["start"]
             local = dt.datetime.fromtimestamp(ts)
-            ai = ev["ai"]
+            ai, sp = ev["ai"], ev["species"]
             row = {
                 "date": local.date(), "heure": local.time().replace(microsecond=0),
                 "camera": self.names.get(ev["camera"], ev["camera"]),
@@ -427,6 +446,10 @@ class Stats(threading.Thread):
                 "marque_par": {"user": "vous", "ai": "IA"}.get(ev["tag_source"], ""),
                 "ia": AI_LABELS.get(ai["label"], "") if ai["state"] == "done" else "",
                 "ia_confiance": ai["conf"] if ai["state"] == "done" and ai["label"] else None,
+                "espece_latin": latin.get(ev["tag"], "") if ev["tag"] not in ("", "false") else "",
+                "espece_proposee": (names.get(sp["key"]) or ref_names.get(sp["key"], sp["key"]))
+                                   if sp["state"] == "done" and sp["key"] else "",
+                "espece_confiance": sp["conf"] if sp["state"] == "done" and sp["key"] else None,
                 "duree_s": ev["duration"], "taille_pct": ev["size"],
                 "video": "oui" if ev["clip_state"] == "ok" else "non",
                 "supprime": "oui" if ev["deleted"] else "non",

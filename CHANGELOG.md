@@ -1,5 +1,43 @@
 # Historique des versions
 
+## 6.2.0 — 2026-12-02
+
+Identification automatique des espèces par BioCLIP 2.
+
+- Quand MegaDetector voit un animal, [BioCLIP 2](https://huggingface.co/imageomics/bioclip-2)
+  (Imageomics, licence MIT) compare son cadre aux espèces de la liste qui
+  ont un nom latin et à 42 espèces de référence courantes en France. Une
+  espèce de la liste à 0,85 ou plus marque le passage (« auto ») ; sinon,
+  les trois meilleures propositions sont enregistrées et affichées. Un
+  marquage fait par l'utilisateur n'est jamais modifié ; une espèce de
+  référence n'est jamais marquée automatiquement.
+- Page Passages : pastilles « Espèce (auto, 93 %) » et « Espèce ? 76 % »,
+  filtre « À vérifier (identification auto) ». Dans la visionneuse : les
+  propositions avec nom latin et confiance, cliquables (une espèce de
+  référence s'ajoute à la liste), et bouton « Confirmer » (touche C).
+- Réglages : état de l'identification dans l'onglet Tri automatique ;
+  colonne « Nom latin » modifiable et nom latin à l'ajout dans l'onglet
+  Espèces, avec suggestions des espèces courantes.
+- Liste des espèces : nom latin et nom anglais (ce dernier sert seulement à
+  l'identification et ne s'affiche pas). « Souris, mulot » regroupe mulot
+  sylvestre et souris grise. Les bases existantes sont reprises sans perte ;
+  les espèces ajoutées avant cette version reçoivent leur nom latin si leur
+  nom français est connu.
+- « Analyser les passages anciens » propose aussi l'espèce des passages déjà
+  triés « animal ».
+- Exports : colonnes « Nom latin », « Espèce proposée » et « Confiance
+  espèce ».
+- Configuration : section `ai.species` (`enabled`, `threshold`).
+- `install.sh` : `open_clip_torch` 4.2.2 et BioCLIP 2 à une révision épinglée
+  (empreintes vérifiées, 1,7 Go), découpé une fois en deux parties pour
+  tenir dans peu de mémoire ; avertissement si mémoire vive et swap
+  réunies font moins de 5 Go. Avec 2,5 Go de mémoire vive, la swap prend le
+  relais : mêmes résultats, environ 7 s par animal au lieu de 1 s.
+- Analyse : images de travail en PNG au lieu de JPEG (une compression de
+  plus faisait perdre en précision).
+- SpeciesNet, prévu au départ, a été essayé et écarté : sur les photos du
+  piège, il ne donne jamais l'espèce.
+
 ## 6.1.0 — 2026-12-01
 
 Modifications de l'interface.

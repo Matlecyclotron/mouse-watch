@@ -5,8 +5,9 @@
 Piège photographique pour la faune sauvage, sous Debian : interface web de
 visionnage de caméras pour le réseau local, détection de mouvement, photo
 et extrait vidéo de chaque passage, tri automatique des fausses alertes par
-MegaDetector, marquage par espèce et données d'activité exportables
-(horaires, soleil, lune, météo).
+MegaDetector, identification automatique des espèces par BioCLIP 2,
+marquage par espèce et données d'activité exportables (horaires, soleil,
+lune, météo).
 
 > Le dépôt s'appelle mouse-watch ; l'application s'installe sous son nom
 > technique, rtsp-web (service, dossiers et configuration).
@@ -15,7 +16,7 @@ MegaDetector, marquage par espèce et données d'activité exportables
 Raspberry Pi + caméra          Serveur Debian                                  Navigateurs
 (MediaMTX)          ──RTSP──►  MediaMTX (relais) ──WebRTC / HLS──────────────► Direct, Passages,
                                rtsp-web : détection (OpenCV), interface :8080   Réglages
-                                   │      └─ tri automatique (MegaDetector, facultatif)
+                                   │      └─ tri et espèces (MegaDetector, BioCLIP 2, facultatif)
                                    └── photos et extraits vidéo ──► disque local ──► NAS (autofs)
 ```
 
@@ -43,12 +44,18 @@ Raspberry Pi + caméra          Serveur Debian                                  
   voit un animal, une personne ou un véhicule. Les passages où il ne voit
   rien (ombre, feuille, lumière) sont classés « fausse alerte » et masqués ;
   la photo retenue devient l'image où l'animal est le mieux vu.
+- **Identification des espèces** (version 6.2) : quand MegaDetector voit un
+  animal, [BioCLIP 2](https://huggingface.co/imageomics/bioclip-2) propose
+  son espèce parmi celles de votre liste et une quarantaine d'espèces
+  courantes en France. Au-dessus d'un seuil de confiance, le passage est
+  marqué automatiquement (« auto ») ; sinon, les propositions s'affichent
+  dans la visionneuse, à un clic.
 
 ## Installation ou mise à jour (Debian 12 ou 13)
 
 ```bash
-curl -L -o mouse-watch-6.1.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.1.0.tar.gz
-tar xzf mouse-watch-6.1.0.tar.gz && cd mouse-watch-6.1.0
+curl -L -o mouse-watch-6.2.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.2.0.tar.gz
+tar xzf mouse-watch-6.2.0.tar.gz && cd mouse-watch-6.2.0
 sudo ./install.sh            # ou : sudo ./install.sh --sans-ia
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -59,7 +66,7 @@ passez par Git sur le serveur, après `gh auth login` :
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v6.1.0
+cd mouse-watch && git checkout v6.2.0
 ```
 
 Ouvrez ensuite `http://<adresse-du-serveur>:8080/`.
@@ -70,12 +77,25 @@ démarrés au boot : `mediamtx` et `rtsp-web`. Il conserve un
 `/etc/rtsp-web/config.yaml` existant et signale ce qui manque pour la
 version 6.
 
-Sauf avec l'option `--sans-ia`, il installe aussi le tri automatique : un
-environnement Python séparé (`/opt/rtsp-web/venv-ai`) avec PyTorch en
-version processeur et la bibliothèque `megadetector`, et les poids des
-modèles dans `/var/lib/rtsp-web/models` (environ 1,5 Go en tout,
-téléchargés une seule fois). Il faut un processeur 64 bits (amd64 ou arm64)
-et environ 2,5 Go de mémoire vive libre pour l'analyse.
+Sauf avec l'option `--sans-ia`, il installe aussi le tri automatique et
+l'identification des espèces : un environnement Python séparé
+(`/opt/rtsp-web/venv-ai`) avec PyTorch en version processeur et les
+bibliothèques `megadetector` et `open_clip_torch`, et les poids des modèles
+dans `/var/lib/rtsp-web/models` (environ 3,5 Go téléchargés une seule fois,
+3 Go sur le disque). Il faut un processeur 64 bits (amd64 ou arm64).
+L'analyse occupe environ 2,6 Go de mémoire : avec moins de mémoire vive, la
+mémoire d'échange (swap) prend le relais, avec les mêmes résultats mais plus
+lentement (environ 7 s au lieu de 1 s par animal). Le script prévient si
+mémoire vive et swap réunies font moins de 5 Go.
+
+**Depuis la version 6.1** : relancez `sudo ./install.sh`. Il télécharge
+BioCLIP 2 (1,7 Go, vérifié) et le prépare une fois pour toutes. Les espèces
+de la liste de départ reçoivent leur nom latin, ainsi que celles que vous
+avez ajoutées si leur nom français est connu ; donnez le leur aux autres
+dans l'onglet Espèces. Le bouton « Analyser les passages anciens » propose
+aussi l'espèce des passages déjà triés « animal ». Sur un serveur qui a peu
+de mémoire vive, ajoutez d'abord de la swap (au moins 2,5 Go pour 2,5 Go de
+mémoire vive).
 
 **Depuis la version 5** : relancez `sudo ./install.sh`. Les marquages
 « souris » et « autre animal » sont repris dans la liste des espèces. Les
@@ -137,6 +157,9 @@ ai:
   enabled: true                          # tri automatique par MegaDetector
   model: /var/lib/rtsp-web/models/md_v1000.0.0-redwood.pt
   on_empty: hide                         # rien vu : fausse alerte masquée
+  species:
+    enabled: true                        # identification des espèces par BioCLIP 2
+    threshold: 0.85                      # confiance du marquage automatique
 
 cameras:
   - id: jardin
@@ -203,7 +226,8 @@ insectes, variations de lumière. Chaque passage retenu est donc confié à
 MegaDetector, un modèle libre (licence MIT) entraîné sur des millions
 d'images de pièges photographiques. Il indique s'il voit un **animal**, une
 **personne** ou un **véhicule**, avec un indice de confiance et le cadre
-de l'objet. Il ne reconnaît pas l'espèce : c'est vous qui l'indiquez.
+de l'objet. Il ne reconnaît pas l'espèce : c'est le rôle de BioCLIP 2
+(section suivante).
 
 - Trois images du passage sont analysées (la plus grande tache détectée et
   deux autres réparties sur la durée) ; un animal vu sur l'une suffit.
@@ -246,6 +270,54 @@ détecteur, le temps moyen par passage et le bilan depuis le démarrage ; le
 tableau « Dernières détections » donne le verdict de chaque passage, y
 compris en position *Observation* (utile pour régler les seuils).
 
+## Identification des espèces (BioCLIP 2)
+
+Quand MegaDetector voit un animal, son cadre est confié à
+[BioCLIP 2](https://huggingface.co/imageomics/bioclip-2) (Imageomics,
+licence MIT), un modèle entraîné sur plus de 200 millions d'images du
+vivant. Plutôt que de deviner parmi des milliers d'espèces, il compare
+l'animal à une liste fermée de candidats :
+
+- les espèces de votre liste qui ont un **nom latin** (onglet Espèces des
+  Réglages ; la liste de départ les a, « Oiseau » et « Autre animal » sont
+  des catégories générales et ne sont jamais proposées) ;
+- une quarantaine d'**espèces de référence** courantes en France (pics,
+  troglodyte, rougequeue, belette, fouine, campagnols…), pour qu'un animal
+  absent de votre liste ne soit pas forcé vers l'espèce la plus proche de
+  la liste.
+
+La décision :
+
+- une espèce de votre liste qui atteint le seuil (0,85 par défaut)
+  **marque le passage** avec la mention « auto » ; vérifiez ces marquages
+  avec le filtre « À vérifier » de la page Passages, et confirmez-les avec
+  le bouton « Confirmer » (touche C) ou choisissez une autre espèce ;
+- sinon, les trois meilleures propositions s'affichent dans la visionneuse,
+  avec leur nom latin et leur confiance ; un clic marque le passage, et une
+  espèce de référence s'ajoute du même coup à votre liste ;
+- vos marquages ne sont jamais modifiés ; une espèce de référence n'est
+  jamais marquée automatiquement.
+
+Avec une caméra NoIR, les couleurs sont faussées et l'identification se
+trompe parfois avec une forte confiance (un chat vu de près, de nuit, pris
+pour une belette dans nos essais). Sur des photos réelles du piège, la
+bonne espèce est arrivée en tête pour 6 photos sur 7 (un petit
+échantillon), sans aucun marquage automatique faux.
+
+Réglages, section `ai.species` de `config.yaml` :
+
+| Clé | Rôle | Défaut |
+| --- | --- | --- |
+| `enabled` | active l'identification | `true` si installée |
+| `threshold` | confiance à partir de laquelle une espèce de la liste marque le passage (0,3 à 0,99) ; plus bas : plus de marquages automatiques, plus d'erreurs à corriger | 0,85 |
+
+Pour tenir dans peu de mémoire, le modèle publié est découpé à
+l'installation en une partie image (toujours chargée, lue sur le disque au
+besoin) et une partie texte (chargée quelques secondes quand la liste des
+espèces change) ; les noms des espèces sont calculés une fois et gardés en
+cache. Comptez environ 1 s par animal avec assez de mémoire vive, 7 s quand
+la swap est sollicitée.
+
 ## Données d'activité
 
 L'application collecte ce qu'il faut pour étudier l'activité dans le temps :
@@ -265,7 +337,9 @@ nombre de passages, horaires, et leur contexte.
 - **Espèces** : dans **Passages**, la visionneuse propose les six espèces
   les plus marquées (touches 1 à 6), la liste complète, *Fausse alerte*
   (touche X) et *Non marqué* (touche 0) ; les flèches passent au passage
-  suivant. *Nouvelle espèce…* complète la liste, qui se gère aussi dans
+  suivant. La touche C confirme un marquage automatique ; le filtre
+  « À vérifier » regroupe les marquages automatiques et les passages non
+  marqués qui ont des propositions. *Nouvelle espèce…* complète la liste, qui se gère aussi dans
   Réglages. La liste de départ reprend les oiseaux et mammifères courants
   des jardins. Les fausses alertes sont exclues des données. Supprimer une
   photo conserve le passage dans les comptes.
@@ -289,8 +363,9 @@ Le bouton **Télécharger les données**, dans la page Passages, propose la
 période, la caméra, les passages retenus et le format :
 
 - **Tableur LibreOffice (.ods)** : un classeur à trois feuilles, *Passages*
-  (une ligne par passage, avec l'espèce, qui l'a indiquée et le verdict du
-  détecteur), *Jours* ou *Nuits* (une ligne par jour ou par nuit, y compris
+  (une ligne par passage, avec l'espèce et son nom latin, qui l'a indiquée,
+  le verdict du détecteur et l'espèce proposée par l'identification avec sa
+  confiance), *Jours* ou *Nuits* (une ligne par jour ou par nuit, y compris
   sans passage, avec le nombre de passages par espèce) et *Notice*
   (signification de chaque colonne) ;
 - **CSV (.zip)** : les mêmes tableaux en fichiers texte.
@@ -362,13 +437,14 @@ curl http://localhost:8080/healthz
   certains navigateurs.
 - **Charge** : la détection décode le flux complet de la caméra ; l'analyse
   elle-même, faite en 320 pixels de large, est légère. Le tri automatique
-  occupe deux cœurs quelques secondes par passage et environ 2,5 Go de
-  mémoire ; si les passages arrivent plus vite qu'il ne les traite, ils
-  attendent leur tour (jusqu'à 200).
-- **Espèces** : MegaDetector ne reconnaît pas l'espèce ; l'identification
-  automatique (SpeciesNet) est prévue pour une version ultérieure. Avec une
-  caméra NoIR, les couleurs sont faussées, ce qui compliquera la
-  reconnaissance des oiseaux.
+  et l'identification des espèces occupent deux cœurs quelques secondes par
+  passage et environ 2,6 Go de mémoire (vive, ou d'échange en plus lent) ;
+  si les passages arrivent plus vite qu'ils ne sont traités, ils attendent
+  leur tour (jusqu'à 200).
+- **Espèces** : l'identification ne choisit que parmi les espèces
+  candidates (votre liste et les espèces de référence). Avec une caméra
+  NoIR, les couleurs sont faussées : vérifiez les marquages automatiques,
+  surtout de nuit.
 - **Disque du serveur** : le tampon vidéo occupe 1 à 2 Go par heure et par
   caméra en 1080p, soit 0,5 à 1 Go avec le réglage par défaut. Chaque extrait
   pèse 1 à 3 Mo sur le NAS.
@@ -386,9 +462,9 @@ curl http://localhost:8080/healthz
 | `stats.py` | périodes d'observation, météo, tableaux de données d'activité |
 | `astro.py` | soleil et lune, calculés localement |
 | `export.py` | export ODS (LibreOffice) et CSV |
-| `species.py` | liste des espèces |
-| `ai.py` | tri automatique : file d'attente, décision, actions |
-| `ai_worker.py` | processus MegaDetector, lancé dans `venv-ai` |
+| `species.py` | liste des espèces, noms latins, espèces de référence |
+| `ai.py` | tri automatique et identification des espèces : file d'attente, décision, actions |
+| `ai_worker.py` | processus MegaDetector et BioCLIP 2, lancé dans `venv-ai` |
 | `templates/`, `static/` | interface web |
 
 ## Développement
