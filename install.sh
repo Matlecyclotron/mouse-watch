@@ -84,7 +84,7 @@ echo "==> Application"
 install -d "$APP/templates" "$APP/static"
 install -m 644 "$SRC"/*.py "$APP/"
 install -m 644 "$SRC"/templates/*.html "$APP/templates/"
-install -m 644 "$SRC"/static/*.js "$SRC"/static/*.css "$APP/static/"
+install -m 644 "$SRC"/static/*.js "$SRC"/static/*.css "$SRC"/static/*.png "$SRC"/static/*.svg "$APP/static/"
 rm -f "$APP/templates/index.html"            # gabarit de la version 2
 if [[ ! -s "$APP/static/hls.min.js" ]]; then
   # Lecteur de secours (HLS), copié en local : l'interface marche sans Internet

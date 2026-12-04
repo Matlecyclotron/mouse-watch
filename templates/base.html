@@ -7,6 +7,13 @@
 <meta name="theme-color" content="#1b222c">
 <title>{% block title %}{% endblock %} · {{ page.title }}</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}?v={{ page.version }}">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="{{ url_for('static', filename='icon.svg') }}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{{ url_for('static', filename='apple-touch-icon.png') }}">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="{{ page.title }}">
 </head>
 <body>
 <header class="topbar">

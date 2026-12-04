@@ -1,0 +1,27 @@
+<!doctype html>
+{# Page « hors connexion » de l'application installée (version 6.3) : gardée
+   en cache par le service worker, elle s'affiche quand le serveur ne répond
+   pas. Autonome : ni appel à l'API ni script commun. #}
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#1b222c">
+<title>Hors connexion · {{ page.title }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}?v={{ page.version }}">
+</head>
+<body>
+<main class="offline card card-pad stack">
+  <img src="{{ url_for('static', filename='icon.svg') }}" alt="" width="72" height="72">
+  <h1>Serveur injoignable</h1>
+  <p>{{ page.title }} ne répond pas. Vérifiez que Tailscale est connecté sur ce téléphone, puis réessayez.</p>
+  <p class="muted small">Si Tailscale est bien connecté, le serveur est peut-être arrêté ou en cours de redémarrage.</p>
+  <div><button type="button" class="btn" id="retry">Réessayer</button></div>
+</main>
+<script>
+  document.getElementById("retry").addEventListener("click", () => location.reload());
+  window.addEventListener("online", () => location.reload());
+</script>
+</body>
+</html>
