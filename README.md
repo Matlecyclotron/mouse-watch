@@ -53,12 +53,15 @@ Raspberry Pi + camera          Debian server                                   B
   common in France. Above a confidence threshold, the passage is tagged
   automatically ("auto"); otherwise the suggestions are shown in the viewer,
   one click away.
+- **Phone app** (version 6.3): over HTTPS, for example through Tailscale,
+  the interface installs on a phone's home screen as an app (PWA) that
+  opens on the Passages page, full screen.
 
 ## Installing or upgrading (Debian 12 or 13)
 
 ```bash
-curl -L -o mouse-watch-6.2.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.2.0.tar.gz
-tar xzf mouse-watch-6.2.0.tar.gz && cd mouse-watch-6.2.0
+curl -L -o mouse-watch-6.3.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.3.0.tar.gz
+tar xzf mouse-watch-6.3.0.tar.gz && cd mouse-watch-6.3.0
 sudo ./install.sh            # or: sudo ./install.sh --sans-ia (without AI)
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -69,7 +72,7 @@ Git on the server, after `gh auth login`:
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v6.2.0
+cd mouse-watch && git checkout v6.3.0
 ```
 
 Then open `http://<server-address>:8080/`.
@@ -412,6 +415,29 @@ exposure changes) are ignored automatically.
 The MediaMTX playback service (9996/tcp) only listens on the server itself:
 there is no need to open it.
 
+## Phone app (Tailscale)
+
+The interface can be installed on a phone as an app (PWA): home-screen
+icon, full screen, a "server unreachable" page when the connection is down.
+Installation requires HTTPS. Without exposing the server to the Internet,
+[Tailscale](https://tailscale.com) provides it:
+
+1. In the Tailscale admin console (*DNS*), enable **MagicDNS** and
+   **HTTPS Certificates**.
+2. On the server: `sudo tailscale serve --bg 8080`, then
+   `tailscale serve status` shows the address
+   `https://<server>.<tailnet>.ts.net` (the setting survives a reboot).
+3. On the phone: install Tailscale, sign in to the same account, open that
+   address, then:
+   - **Android (Chrome)**: menu ⋮ → *Install app*;
+   - **iPhone (Safari)**: *Share* → *Add to Home Screen*.
+
+The app opens on the Passages page: browse, view and tag passages. It
+updates itself with the server, and only keeps the "server unreachable"
+page in its cache: passages, photos and clips always come from the server.
+Live view does not work through `tailscale serve`: MediaMTX's WebRTC and HLS
+ports are not relayed over HTTPS.
+
 ## Operation
 
 ```bash
@@ -425,7 +451,8 @@ curl http://localhost:8080/healthz
 
 - **Access**: no authentication; the interface is meant for a trusted local
   network. Do not expose it to the Internet without a reverse proxy with
-  HTTPS and authentication.
+  HTTPS and authentication. Through Tailscale, access is limited to the
+  devices of your tailnet (and its ACLs).
 - **Codec**: WebRTC plays H.264 everywhere; H.265 only plays in some
   browsers.
 - **Load**: detection decodes the full camera stream; the analysis itself,

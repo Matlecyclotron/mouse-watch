@@ -33,7 +33,7 @@ os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp")
 
 import yaml  # noqa: E402
 from flask import (Flask, Response, abort, jsonify, redirect, render_template,  # noqa: E402
-                   request, send_file, url_for)
+                   request, send_file, send_from_directory, url_for)
 
 from ai import Analyzer  # noqa: E402
 from detection import Detector  # noqa: E402
@@ -45,7 +45,7 @@ from settings import SettingsError, SettingsStore  # noqa: E402
 from species import GROUPS, REFERENCE_SPECIES, SpeciesError, SpeciesStore  # noqa: E402
 from storage import NasTimeout, Storage  # noqa: E402
 
-__version__ = "6.2.0"
+__version__ = "6.3.0"
 
 log = logging.getLogger("rtsp-web")
 ID_RE = re.compile(r"^[a-z0-9_-]{1,32}$")
@@ -512,6 +512,43 @@ def create_app(ctx: dict) -> Flask:
             abort(404, "Archive expirée : relancez le téléchargement.")
         return send_file(d["path"], mimetype="application/zip", as_attachment=True,
                          download_name=d["name"], max_age=0)
+
+    # ------------------------------------- application installée (PWA, 6.3)
+    @app.get("/manifest.webmanifest")
+    def manifest():
+        title = page["title"]
+        icon = lambda name, size, purpose="any": {  # noqa: E731
+            "src": url_for("static", filename=name), "sizes": size,
+            "type": "image/svg+xml" if name.endswith(".svg") else "image/png",
+            "purpose": purpose}
+        data = {
+            "id": "/", "name": title, "short_name": title[:12], "lang": "fr", "dir": "ltr",
+            "description": "Piège photographique : passages, photos et extraits vidéo.",
+            # Ouverture sur les passages : le direct ne passe pas par « tailscale serve »
+            "start_url": "/passages", "scope": "/", "display": "standalone",
+            "background_color": "#18202b", "theme_color": "#1b222c",
+            "icons": [icon("icon-192.png", "192x192"), icon("icon-512.png", "512x512"),
+                      icon("icon-maskable-512.png", "512x512", "maskable"),
+                      icon("icon.svg", "any")],
+            "shortcuts": [{"name": "Passages", "url": "/passages"},
+                          {"name": "Direct", "url": "/"}],
+        }
+        resp = jsonify(data)
+        resp.mimetype = "application/manifest+json"
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+    @app.get("/sw.js")
+    def service_worker():
+        # Servi à la racine pour que le service worker couvre tout le site
+        resp = send_from_directory(app.static_folder, "sw.js", mimetype="text/javascript",
+                                   max_age=0)
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+    @app.get("/hors-connexion")
+    def offline():
+        return render_template("offline.html", page=page)
 
     @app.get("/healthz")
     def healthz():

@@ -12,6 +12,7 @@
       <li><a href="#aide-stockage" data-help="stockage">Stockage</a></li>
       <li><a href="#aide-donnees" data-help="donnees">Données d'activité</a></li>
       <li><a href="#aide-especes" data-help="especes">Espèces et marquage</a></li>
+      <li><a href="#aide-telephone" data-help="telephone">Application pour téléphone</a></li>
     </ol>
   </nav>
 
@@ -129,5 +130,17 @@
       <dt>Sélectionner</dt><dd>Coche plusieurs passages (une journée entière, ou une plage avec Maj + clic) pour les marquer, les télécharger en ZIP ou les supprimer, jusqu'à 500 à la fois.</dd>
     </dl>
     <p class="muted small" style="margin:0">La liste des espèces est commune à toutes les caméras. « Nouvelle espèce… » dans la visionneuse, ou l'onglet Espèces, l'enrichit ; seule une espèce qui ne marque aucun passage peut être retirée. Le nom latin (onglet Espèces) sert à l'identification automatique : une espèce sans nom latin n'est jamais proposée. Pour une espèce courante, il est rempli automatiquement.</p>
+  </section>
+
+  <section class="card card-pad stack" id="aide-telephone" aria-labelledby="h-telephone">
+    <h2 id="h-telephone">9. Application pour téléphone</h2>
+    <p>L'interface s'installe sur un téléphone comme une application : icône sur l'écran d'accueil, plein écran, ouverture sur la page Passages. L'installation demande une adresse en HTTPS ; sans exposer le serveur à Internet, Tailscale la fournit.</p>
+    <dl class="help-dl">
+      <dt>Console Tailscale</dt><dd>Rubrique DNS : activer MagicDNS et HTTPS Certificates (une seule fois).</dd>
+      <dt>Sur le serveur</dt><dd><code>sudo tailscale serve --bg 8080</code>, puis <code>tailscale serve status</code> pour lire l'adresse <code>https://&lt;serveur&gt;.&lt;tailnet&gt;.ts.net</code>. Le réglage survit au redémarrage.</dd>
+      <dt>Sur le téléphone</dt><dd>Tailscale installé et connecté au même compte. Ouvrir l'adresse, puis Android (Chrome) : menu ⋮ → Installer l'application ; iPhone (Safari) : Partager → Sur l'écran d'accueil.</dd>
+      <dt>Serveur injoignable</dt><dd>Page affichée quand Tailscale est coupé sur le téléphone ou que le service est arrêté ; bouton « Réessayer ».</dd>
+    </dl>
+    <p class="muted small" style="margin:0">L'application se met à jour avec le serveur et ne garde rien en cache : passages, photos et extraits viennent toujours du serveur. Le direct ne passe pas par <code>tailscale serve</code> (ports WebRTC et HLS non relayés en HTTPS) ; il reste disponible sur le réseau local.</p>
   </section>
 </article>

@@ -91,4 +91,12 @@
   window.RW = { api, fmtTime, fmtNumber, nightKey, nightLabel, dayKey, dayLabel,
                 groupKey, groupLabel, unitWord, poll };
   document.addEventListener("DOMContentLoaded", () => { poll(); setInterval(poll, 4000); });
+
+  // Application installée sur le téléphone (version 6.3) : le service worker
+  // n'existe qu'en HTTPS (par exemple derrière « tailscale serve »).
+  if ("serviceWorker" in navigator && window.isSecureContext) {
+    const v = encodeURIComponent((window.RTSPWEB || {}).version || "0");
+    navigator.serviceWorker.register(`/sw.js?v=${v}`, { scope: "/" })
+      .catch(err => console.warn("Service worker :", err));
+  }
 })();

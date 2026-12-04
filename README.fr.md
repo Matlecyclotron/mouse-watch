@@ -50,12 +50,16 @@ Raspberry Pi + caméra          Serveur Debian                                  
   courantes en France. Au-dessus d'un seuil de confiance, le passage est
   marqué automatiquement (« auto ») ; sinon, les propositions s'affichent
   dans la visionneuse, à un clic.
+- **Application pour téléphone** (version 6.3) : en HTTPS, par exemple via
+  Tailscale, l'interface s'installe sur l'écran d'accueil d'un téléphone
+  comme une application (PWA), qui s'ouvre en plein écran sur la page
+  Passages.
 
 ## Installation ou mise à jour (Debian 12 ou 13)
 
 ```bash
-curl -L -o mouse-watch-6.2.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.2.0.tar.gz
-tar xzf mouse-watch-6.2.0.tar.gz && cd mouse-watch-6.2.0
+curl -L -o mouse-watch-6.3.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.3.0.tar.gz
+tar xzf mouse-watch-6.3.0.tar.gz && cd mouse-watch-6.3.0
 sudo ./install.sh            # ou : sudo ./install.sh --sans-ia
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -66,7 +70,7 @@ passez par Git sur le serveur, après `gh auth login` :
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v6.2.0
+cd mouse-watch && git checkout v6.3.0
 ```
 
 Ouvrez ensuite `http://<adresse-du-serveur>:8080/`.
@@ -419,6 +423,30 @@ infrarouge, variation d'exposition) sont ignorés automatiquement.
 Le service de relecture de MediaMTX (9996/tcp) n'écoute que sur le serveur
 lui-même : il n'y a pas à l'ouvrir.
 
+## Application pour téléphone (Tailscale)
+
+L'interface s'installe sur un téléphone comme une application (PWA) :
+icône sur l'écran d'accueil, plein écran, page « Serveur injoignable » quand
+la connexion est coupée. L'installation demande le HTTPS. Sans exposer le
+serveur à Internet, [Tailscale](https://tailscale.com) le fournit :
+
+1. Dans la console d'administration Tailscale (*DNS*), activer
+   **MagicDNS** et **HTTPS Certificates**.
+2. Sur le serveur : `sudo tailscale serve --bg 8080`, puis
+   `tailscale serve status` affiche l'adresse
+   `https://<serveur>.<tailnet>.ts.net` (le réglage survit au redémarrage).
+3. Sur le téléphone : installer Tailscale, se connecter au même compte,
+   ouvrir cette adresse, puis :
+   - **Android (Chrome)** : menu ⋮ → *Installer l'application* ;
+   - **iPhone (Safari)** : *Partager* → *Sur l'écran d'accueil*.
+
+L'application s'ouvre sur la page Passages : parcourir, visionner et marquer
+les passages. Elle se met à jour avec le serveur et ne garde en cache que la
+page « Serveur injoignable » : passages, photos et extraits viennent
+toujours du serveur. Le direct ne fonctionne pas à travers
+`tailscale serve` : les ports WebRTC et HLS de MediaMTX ne sont pas relayés
+en HTTPS.
+
 ## Exploitation
 
 ```bash
@@ -432,7 +460,8 @@ curl http://localhost:8080/healthz
 
 - **Accès** : pas d'authentification ; l'interface est destinée à un réseau
   local de confiance. Ne pas l'exposer sur Internet sans reverse proxy avec
-  HTTPS et authentification.
+  HTTPS et authentification. Via Tailscale, l'accès est limité aux
+  appareils de votre tailnet (et à ses ACL).
 - **Codec** : WebRTC lit le H.264 partout ; le H.265 n'est lu que par
   certains navigateurs.
 - **Charge** : la détection décode le flux complet de la caméra ; l'analyse

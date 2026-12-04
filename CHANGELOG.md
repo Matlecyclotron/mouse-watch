@@ -1,5 +1,25 @@
 # Historique des versions
 
+## 6.3.0 — 2026-12-04
+
+Application pour téléphone (PWA).
+
+- L'interface s'installe sur l'écran d'accueil d'un téléphone comme une
+  application : manifeste, icônes (empreinte de patte), plein écran,
+  ouverture sur la page Passages, raccourcis Passages et Direct.
+- Service worker : il ne garde en cache que la page « Serveur injoignable »,
+  affichée quand le serveur ne répond pas (Tailscale coupé, service
+  arrêté) ; passages, photos, extraits et marquages viennent toujours du
+  serveur. Il n'est actif qu'en HTTPS.
+- Accès recommandé : `tailscale serve --bg 8080` (HTTPS avec un certificat
+  valide, sans exposition à Internet). Le direct ne fonctionne pas par cette
+  voie.
+- Nouvelles adresses : `/manifest.webmanifest`, `/sw.js`, `/hors-connexion`.
+  Aucune nouvelle clé de configuration : le nom de l'application est
+  `server.title`.
+- `install.sh` copie aussi les icônes (`static/*.png`, `static/*.svg`).
+- Mode d'emploi : section « Application pour téléphone ».
+
 ## 6.2.0 — 2026-12-02
 
 Identification automatique des espèces par BioCLIP 2.

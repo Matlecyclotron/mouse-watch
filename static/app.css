@@ -281,3 +281,7 @@ dl.help-dl dd { margin: 0; }
 }
 .btn.small-btn { padding: .15rem .55rem; font-size: .82rem; }
 .species-table td { vertical-align: middle; }
+
+/* ---------- Page « hors connexion » de l'application installée (6.3) ---------- */
+.offline { width: calc(100% - 2rem); max-width: 28rem; margin: 15vh auto 0; text-align: center; align-items: center; }
+.offline p { margin: 0; }

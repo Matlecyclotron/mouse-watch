@@ -3,7 +3,7 @@
 
 ## Point de départ
 
-Les versions 3 à 6.2 sont livrées et fusionnées dans la branche principale ; la dernière publiée sur GitHub (dépôt mouse-watch) est la 6.1.0. La souris ayant quitté son terrier, l'outil s'est ouvert à toute la faune sauvage : la version 6 a apporté le tri automatique par MegaDetector, la version 6.1 le thème sombre, les Réglages en onglets et le mode d'emploi. La version 6.2 a ajouté l'identification des espèces par BioCLIP 2, validée sur le serveur le 4 décembre 2026 ; la page Statistiques (version 7) suivra.
+Les versions 3 à 6.2 sont livrées et fusionnées dans la branche principale ; la dernière publiée sur GitHub (dépôt mouse-watch) est la 6.1.0. La souris ayant quitté son terrier, l'outil s'est ouvert à toute la faune sauvage : la version 6 a apporté le tri automatique par MegaDetector, la version 6.1 le thème sombre, les Réglages en onglets et le mode d'emploi. La version 6.2 a ajouté l'identification des espèces par BioCLIP 2, validée sur le serveur le 4 décembre 2026 . L'application pour téléphone (PWA, version 6.3) est codée sur la branche version-6.3, en attente d'un essai sur téléphone ; la page Statistiques (version 7) suivra.
 
 La version actuelle repose sur deux briques installées sur le serveur Debian :
 
@@ -252,6 +252,20 @@ L'espèce de chaque animal vu par MegaDetector est proposée par [BioCLIP 2](htt
 
 **Validée sur le serveur** le 4 décembre 2026 (avec au moins 2,5 Go de swap). Le seuil de 0,85 sera à revoir après quelques semaines, à l'aide des colonnes « Espèce » et « Espèce proposée » des exports.
 
+## Version 6.3 (codée, à essayer, branche version-6.3) : application pour téléphone (PWA)
+
+Consulter les passages et les marquer depuis le téléphone, sans exposer le serveur à Internet : l'accès passe par Tailscale, déjà installé sur le serveur.
+
+**PWA plutôt qu'application native.** L'API (liste des passages, vignettes, photos, extraits, marquage) et l'interface adaptée au téléphone existaient déjà. Une application web installable ne demande ni magasin d'applications, ni compilation, ni nouveau langage, et se met à jour avec le serveur. Elle reste dans le dépôt mouse-watch ; une application native éventuelle aurait son propre dépôt, avec l'API documentée ici.
+
+- Manifeste (`/manifest.webmanifest`, nom tiré de `server.title`), icônes (empreinte de patte), plein écran, ouverture sur la page Passages.
+- Service worker (`/sw.js`, servi à la racine) : seule la page « Serveur injoignable » est gardée en cache ; passages, photos et marquages viennent toujours du serveur. Il n'existe qu'en HTTPS.
+- HTTPS par `tailscale serve --bg 8080` (certificat valide, accès limité au tailnet). Aucune nouvelle clé de configuration.
+
+**Reste à faire avant la publication :** essai sur un téléphone Android et un iPhone via Tailscale (installation, marquage, lecture des extraits, page hors connexion).
+
+**Limite connue.** Le direct ne fonctionne pas par `tailscale serve` : la page en HTTPS appelle les ports WebRTC (8889) et HLS (8888) de MediaMTX, qui ne sont pas relayés en HTTPS, et WebRTC devrait annoncer l'adresse Tailscale (`webrtcAdditionalHosts`). À traiter plus tard si le direct sur le téléphone devient utile.
+
 ## Version 7 : page Statistiques
 
 Une fois quelques semaines de données réunies, une page de l'interface présente :
@@ -283,7 +297,7 @@ Le sélecteur passe seul en enregistrement du coucher au lever du soleil, heures
 
 **Capture côté serveur.** Aujourd'hui, la capture se fait dans le navigateur. Un bouton pourrait aussi demander au serveur une photo en pleine résolution, rangée directement sur le NAS avec les passages.
 
-**Comptes et accès à distance.** Authentification dans l'interface, puis accès hors du réseau local par un reverse proxy (Caddy ou nginx) en HTTPS, ou plus simplement par un VPN comme WireGuard.
+**Comptes et accès à distance.** Authentification dans l'interface, puis accès hors du réseau local par un reverse proxy (Caddy ou nginx) en HTTPS, ou plus simplement par un VPN comme WireGuard. La version 6.3 passe par Tailscale ; restent le direct à travers Tailscale et, si besoin, une application native (dépôt séparé) avec un contrat d'API versionné.
 
 **Caméras motorisées (PTZ).** Pilotage orientation et zoom depuis l'interface par le protocole ONVIF, pour d'éventuelles caméras du commerce.
 
@@ -310,6 +324,7 @@ La qualité de la détection dépend autant de l'installation que du logiciel ; 
 | Faune sauvage : marquage par espèce, période jour ou nuit, tri automatique par MegaDetector | Version 6 (livrée) | Moyenne | Versions 5.2, processeur 64 bits et 2,5 Go de mémoire libre |
 | Interface : thème sombre, Réglages en onglets, mode d'emploi | Version 6.1 (livrée) | Faible | Version 6 |
 | Identification des espèces par BioCLIP 2 | Version 6.2 (livrée) | Moyenne | Version 6, environ 5 Go de mémoire vive et d'échange réunies |
+| Application pour téléphone (PWA) via Tailscale | Version 6.3 (codée, essai à faire) | Faible | Version 6.2, Tailscale avec HTTPS |
 | Page Statistiques (par espèce) | Version 7 | Moyenne | Versions 5 et 6, quelques semaines de données |
 | Historique daté des sites (déplacement de la caméra) | Plus tard | Moyenne | Version 5.2 |
 | Commande de l'éclairage par le Pi | Plus tard | Faible | Relais ou transistor sur le Pi |
