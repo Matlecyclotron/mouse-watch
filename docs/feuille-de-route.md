@@ -3,7 +3,7 @@
 
 ## Point de départ
 
-Les versions 3 à 6.2 sont livrées et fusionnées dans la branche principale ; la dernière publiée sur GitHub (dépôt mouse-watch) est la 6.1.0. La souris ayant quitté son terrier, l'outil s'est ouvert à toute la faune sauvage : la version 6 a apporté le tri automatique par MegaDetector, la version 6.1 le thème sombre, les Réglages en onglets et le mode d'emploi. La version 6.2 a ajouté l'identification des espèces par BioCLIP 2, validée sur le serveur le 4 décembre 2026 . L'application pour téléphone (PWA, version 6.3) est codée sur la branche version-6.3, en attente d'un essai sur téléphone ; la page Statistiques (version 7) suivra.
+Les versions 3 à 6.3 sont livrées et fusionnées dans la branche principale ; la dernière publiée sur GitHub (dépôt mouse-watch) est la 6.1.0. La souris ayant quitté son terrier, l'outil s'est ouvert à toute la faune sauvage : la version 6 a apporté le tri automatique par MegaDetector, la version 6.1 le thème sombre, les Réglages en onglets et le mode d'emploi. La version 6.2 a ajouté l'identification des espèces par BioCLIP 2, validée sur le serveur le 4 décembre 2026 . La version 6.3 a ajouté l'application pour téléphone (PWA), accessible par Tailscale, validée le 4 décembre 2026 ; la page Statistiques (version 7) suivra.
 
 La version actuelle repose sur deux briques installées sur le serveur Debian :
 
@@ -252,7 +252,7 @@ L'espèce de chaque animal vu par MegaDetector est proposée par [BioCLIP 2](htt
 
 **Validée sur le serveur** le 4 décembre 2026 (avec au moins 2,5 Go de swap). Le seuil de 0,85 sera à revoir après quelques semaines, à l'aide des colonnes « Espèce » et « Espèce proposée » des exports.
 
-## Version 6.3 (codée, à essayer, branche version-6.3) : application pour téléphone (PWA)
+## Version 6.3 (livrée) : application pour téléphone (PWA)
 
 Consulter les passages et les marquer depuis le téléphone, sans exposer le serveur à Internet : l'accès passe par Tailscale, déjà installé sur le serveur.
 
@@ -262,7 +262,7 @@ Consulter les passages et les marquer depuis le téléphone, sans exposer le ser
 - Service worker (`/sw.js`, servi à la racine) : seule la page « Serveur injoignable » est gardée en cache ; passages, photos et marquages viennent toujours du serveur. Il n'existe qu'en HTTPS.
 - HTTPS par `tailscale serve --bg 8080` (certificat valide, accès limité au tailnet). Aucune nouvelle clé de configuration.
 
-**Reste à faire avant la publication :** essai sur un téléphone Android et un iPhone via Tailscale (installation, marquage, lecture des extraits, page hors connexion).
+**Validée** le 4 décembre 2026 sur Android via Tailscale : installation, consultation, marquage, page hors connexion.
 
 **Limite connue.** Le direct ne fonctionne pas par `tailscale serve` : la page en HTTPS appelle les ports WebRTC (8889) et HLS (8888) de MediaMTX, qui ne sont pas relayés en HTTPS, et WebRTC devrait annoncer l'adresse Tailscale (`webrtcAdditionalHosts`). À traiter plus tard si le direct sur le téléphone devient utile.
 
@@ -324,7 +324,7 @@ La qualité de la détection dépend autant de l'installation que du logiciel ; 
 | Faune sauvage : marquage par espèce, période jour ou nuit, tri automatique par MegaDetector | Version 6 (livrée) | Moyenne | Versions 5.2, processeur 64 bits et 2,5 Go de mémoire libre |
 | Interface : thème sombre, Réglages en onglets, mode d'emploi | Version 6.1 (livrée) | Faible | Version 6 |
 | Identification des espèces par BioCLIP 2 | Version 6.2 (livrée) | Moyenne | Version 6, environ 5 Go de mémoire vive et d'échange réunies |
-| Application pour téléphone (PWA) via Tailscale | Version 6.3 (codée, essai à faire) | Faible | Version 6.2, Tailscale avec HTTPS |
+| Application pour téléphone (PWA) via Tailscale | Version 6.3 (livrée) | Faible | Version 6.2, Tailscale avec HTTPS |
 | Page Statistiques (par espèce) | Version 7 | Moyenne | Versions 5 et 6, quelques semaines de données |
 | Historique daté des sites (déplacement de la caméra) | Plus tard | Moyenne | Version 5.2 |
 | Commande de l'éclairage par le Pi | Plus tard | Faible | Relais ou transistor sur le Pi |
