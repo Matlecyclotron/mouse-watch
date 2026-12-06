@@ -45,7 +45,7 @@ from settings import SettingsError, SettingsStore  # noqa: E402
 from species import GROUPS, REFERENCE_SPECIES, SpeciesError, SpeciesStore  # noqa: E402
 from storage import NasTimeout, Storage  # noqa: E402
 
-__version__ = "6.4.0"
+__version__ = "6.5.0"
 
 log = logging.getLogger("rtsp-web")
 ID_RE = re.compile(r"^[a-z0-9_-]{1,32}$")

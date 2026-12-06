@@ -3,7 +3,7 @@
 
 ## Point de départ
 
-Les versions 3 à 6.4 sont livrées et fusionnées dans la branche principale ; la dernière publiée sur GitHub (dépôt mouse-watch) est la 6.4.0. La souris ayant quitté son terrier, l'outil s'est ouvert à toute la faune sauvage : la version 6 a apporté le tri automatique par MegaDetector, la version 6.1 le thème sombre, les Réglages en onglets et le mode d'emploi. La version 6.2 a ajouté l'identification des espèces par BioCLIP 2, validée sur le serveur le 4 décembre 2026 . La version 6.3 a ajouté l'application pour téléphone (PWA), accessible par Tailscale, validée le 4 décembre 2026. La version 6.4 corrige l'enregistrement des présences de plus d'une minute, validée sur le serveur le 6 décembre 2026 ; la page Statistiques (version 7) suivra.
+Les versions 3 à 6.5 sont livrées et fusionnées dans la branche principale ; la dernière publiée sur GitHub (dépôt mouse-watch) est la 6.5.0. La souris ayant quitté son terrier, l'outil s'est ouvert à toute la faune sauvage : la version 6 a apporté le tri automatique par MegaDetector, la version 6.1 le thème sombre, les Réglages en onglets et le mode d'emploi. La version 6.2 a ajouté l'identification des espèces par BioCLIP 2, validée sur le serveur le 4 décembre 2026 . La version 6.3 a ajouté l'application pour téléphone (PWA), accessible par Tailscale, validée le 4 décembre 2026. La version 6.4 corrige l'enregistrement des présences de plus d'une minute, validée sur le serveur le 6 décembre 2026. La version 6.5 regroupe par rôle les commandes de la visionneuse, validée sur le serveur le 6 décembre 2026 ; la photo haute définition prise par le Pi y a été essayée puis écartée. La page Statistiques (version 7) suivra.
 
 La version actuelle repose sur deux briques installées sur le serveur Debian :
 
@@ -278,6 +278,16 @@ Consulter les passages et les marquer depuis le téléphone, sans exposer le ser
 **Essais** : scénario simulé (rectangle quasi immobile 150 s, durée maximale 30 s) : l'ancienne version enregistre 0–60 s et 120–150 s, la nouvelle cinq morceaux contigus reliés au premier. Garde-fou, migration d'une base 6.3, API, export et pages vérifiés localement.
 
 **Validée** le 6 décembre 2026 sur le serveur, avec une vraie caméra.
+
+## Version 6.5 (livrée) : visionneuse réorganisée
+
+**Visionneuse regroupée (faite).** Les commandes de la fenêtre d'un passage étaient réparties sur quatre barres sans ordre : navigation et fermeture séparées, marquage coupé en deux, « Supprimer » collé aux téléchargements. Elles sont désormais rangées par rôle : en-tête (passage, rang, navigation, fermeture), affichage posé sur l'image, marquage en trois lignes (Proposé, Espèce, Sinon), puis Fichiers avec un seul menu « Télécharger » et la suppression à l'écart. Maquettes comparées : proposition A retenue (image en pleine largeur) contre un panneau latéral.
+
+**Photo haute définition (essayée et écartée).** L'idée : une photo pleine définition (3280 × 2464) à chaque passage, au lieu d'une image du flux vidéo (1920 × 1080, compressée en H.264). `rpicam-still` ne peut pas servir tel quel : MediaMTX occupe la caméra du Pi, et couper le flux ferait perdre la vidéo au moment du passage. Solution étudiée : Picamera2 sur le Pi, qui produit à la fois la vidéo réduite (4:3) et l'image pleine définition gardée en mémoire.
+
+Essai du 6 décembre 2026 sur le Pi 3 (Debian 13, 64 bits, libcamera 0.8) : faisable, 12,9 images par seconde avec la vidéo 1640 × 1232 encodée en parallèle, 0,19 s par JPEG, charge 0,8, 416 Mo de mémoire libre. Mais, sur une photo de nuit sous infrarouge, la pleine définition n'apporte presque rien : ramenée en 1920 × 1080, l'image est quasi identique. La netteté y est limitée par la lumière, le temps de pose et le lissage du bruit, non par le nombre de pixels. Le gain ne justifiait pas la perte de fluidité (30 → 12,5 images par seconde) ni un service de plus à maintenir sur le Pi. Écartée le 6 décembre 2026.
+
+Constat annexe : de nuit, la caméra NoIR donne des images magenta (canal vert presque nul) ; en luminance seule, elles sont parfaitement lisibles. Piste possible : photos de nuit en noir et blanc (saturation à 0 sur le Pi, ou conversion sur le serveur).
 
 ## Version 7 : page Statistiques
 
