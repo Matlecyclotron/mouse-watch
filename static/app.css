@@ -149,7 +149,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .selecting .thumb .tag-badge { max-width: calc(100% - 2.8rem); }
 dialog { border: 1px solid var(--line); border-radius: 10px; padding: 0; background: var(--surface); color: var(--text); width: min(1200px, 96vw); }
 dialog::backdrop { background: rgba(0, 0, 0, .6); }
-dialog img, dialog video { display: block; width: 100%; height: auto; max-height: 75vh; object-fit: contain; background: var(--screen); }
+dialog img, dialog video { display: block; width: 100%; height: auto; max-height: 52vh; object-fit: contain; background: var(--screen); }
 .thumb .media { position: relative; display: block; }
 .tag-badge {
   position: absolute; left: .4rem; top: .4rem; padding: .1rem .45rem; border-radius: 4px;
@@ -285,3 +285,92 @@ dl.help-dl dd { margin: 0; }
 /* ---------- Page « hors connexion » de l'application installée (6.3) ---------- */
 .offline { width: calc(100% - 2rem); max-width: 28rem; margin: 15vh auto 0; text-align: center; align-items: center; }
 .offline p { margin: 0; }
+
+/* ---------- Version 6.5 : fenêtre d'un passage regroupée par rôle ---------- */
+.viewer-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .7rem 1rem; border-bottom: 1px solid var(--line); }
+.viewer-heading { display: flex; flex-direction: column; gap: .1rem; min-width: 0; }
+.viewer-heading h2 { margin: 0; font-size: 1.02rem; font-weight: 650; }
+.viewer-nav { display: flex; align-items: center; gap: .5rem; }
+.viewer-nav #viewer-pos { min-width: 3.5rem; text-align: center; font-variant-numeric: tabular-nums; }
+.btn.icon-btn { width: 2.3rem; height: 2.3rem; padding: 0; justify-content: center; }
+.btn svg { flex: none; }
+.btn.primary { border-color: var(--accent); font-weight: 600; }
+.viewer-media { position: relative; background: var(--screen); }
+.media-tools {
+  position: absolute; left: .6rem; right: .6rem; top: .6rem; display: flex; align-items: flex-start; gap: .5rem;
+  pointer-events: none;
+}
+.media-tools > * { pointer-events: auto; }
+.media-tools .seg, .media-tools .btn, .media-tools .ai-chip { background: rgba(14, 18, 24, .85); }
+.media-tools .ai-chip { align-self: center; color: var(--on-screen); }
+.viewer-id { display: flex; flex-direction: column; gap: .65rem; padding: .85rem 1rem; }
+.id-row { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; padding-left: 6.25rem; min-height: 2.4rem; }
+.id-row > .id-label { position: absolute; left: 0; top: .75rem; }
+.id-row[hidden] { display: none; }
+.id-label {
+  flex: none; width: 5.5rem; font-size: .72rem; font-weight: 650; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--muted);
+}
+/* Espèces fréquentes : boutons séparés, qui passent proprement à la ligne */
+#viewer-quick { flex-wrap: wrap; gap: .4rem; border: 0; border-radius: 0; overflow: visible; }
+#viewer-quick button { white-space: nowrap; border: 1px solid var(--line-2); border-radius: 6px; }
+#viewer-quick button + button { border-left: 1px solid var(--line-2); }
+#viewer-tags .key, #viewer-confirm .key { opacity: .6; font-size: .78rem; margin-left: .3rem; }
+.viewer-files {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; padding: .7rem 1rem;
+  border-top: 1px solid var(--line); background: var(--bg); border-radius: 0 0 10px 10px;
+}
+.dl-menu { position: relative; }
+.dl-list {
+  position: absolute; left: 0; bottom: calc(100% + .4rem); z-index: 3; min-width: 17rem; margin: 0; padding: .35rem;
+  list-style: none; background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
+}
+.dl-list[hidden] { display: none; }
+.dl-list a {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: .55rem .65rem;
+  border-radius: 5px; color: var(--text); text-decoration: none;
+}
+.dl-list a:hover, .dl-list a:focus-visible { background: var(--selected); }
+.dl-list a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (max-width: 640px) {
+  /* Téléphone : commandes d'affichage sous l'image, boutons de 44 px, espèces sur deux colonnes */
+  dialog#viewer { width: 100vw; max-width: 100vw; max-height: 100dvh; height: 100dvh; margin: 0; border-radius: 0; border: 0; }
+  .viewer-head { padding: .5rem .5rem .5rem .85rem; flex-wrap: nowrap; }
+  .viewer-heading { flex: 1; }
+  .viewer-heading h2 { font-size: .95rem; }
+  .viewer-nav .btn { width: 2.75rem; height: 2.75rem; padding: 0; justify-content: center; font-size: 0; }
+  .viewer-nav .btn span { font-size: 1.2rem; }
+  .viewer-nav #viewer-pos { display: none; }
+  .btn.icon-btn { width: 2.75rem; height: 2.75rem; }
+  .media-tools { position: static; padding: .5rem .85rem 0; background: var(--surface); }
+  .media-tools .seg, .media-tools .btn { background: var(--surface-2); }
+  .media-tools { flex-wrap: wrap; }
+  .media-tools .spacer { display: none; }
+  .media-tools .ai-chip { order: 3; background: transparent; color: var(--text); }
+  .viewer-media { background: var(--surface); }
+  .viewer-head { gap: .35rem; }
+  .viewer-head .spacer { display: none; }
+  #viewer-quick button { white-space: normal; }
+  .viewer-heading h2 { font-size: .92rem; }
+  .viewer-heading .small { font-size: .78rem; }
+  .viewer-files .spacer { display: none; }
+  .viewer-files { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dl-menu .btn, .viewer-files .btn.danger { width: 100%; justify-content: center; }
+  .media-tools .seg { flex: 1; }
+  .media-tools .seg button { flex: 1; min-height: 2.75rem; }
+  .media-tools .btn { min-height: 2.75rem; }
+  .viewer-id { padding: .75rem .85rem; }
+  .id-row { align-items: stretch; padding-left: 0; }
+  .id-row > .id-label { position: static; width: 100%; }
+  #viewer-quick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  #viewer-quick button { min-height: 2.75rem; }
+  .viewer-files .long { display: none; }
+  #viewer-species, #viewer-tags, .sp-props, #viewer-confirm { width: 100%; }
+  #viewer-tags button { flex: 1; min-height: 2.75rem; }
+  .sp-prop { flex: 1 1 100%; justify-content: space-between; min-height: 2.75rem; align-items: center; }
+  #viewer-species, #viewer-confirm { min-height: 2.75rem; justify-content: center; }
+  .viewer-files { border-radius: 0; padding: .75rem .85rem; }
+  .viewer-files .id-label { display: none; }
+  .viewer-files .btn { min-height: 2.75rem; }
+}

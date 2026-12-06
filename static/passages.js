@@ -320,9 +320,10 @@
     if (hasClip) video.src = `/api/events/${ev.id}/clip`;
     video.load();
     switcher.hidden = !hasClip;
-    const dl = document.getElementById("viewer-download-clip");
-    dl.hidden = !hasClip;
-    dl.href = `/api/events/${ev.id}/clip?download=1`;
+    closeDownloads();
+    document.getElementById("viewer-dl-clip-item").hidden = !hasClip;
+    document.getElementById("viewer-download-clip").href = `/api/events/${ev.id}/clip?download=1`;
+    document.getElementById("viewer-dl-photo-info").textContent = "JPEG";
     const clipNote = { pending: " · extrait vidéo en préparation", failed: " · vidéo indisponible" }[ev.clip_state] || "";
     document.getElementById("viewer-title").textContent =
       `${ev.camera_name} · ${d.toLocaleDateString("fr-FR", { day: "numeric", month: "long" })} à ${RW.fmtTime(ev.start)}`;
@@ -336,6 +337,7 @@
     const i = events.indexOf(ev);
     document.getElementById("viewer-prev").disabled = i <= 0;
     document.getElementById("viewer-next").disabled = i < 0 || i >= events.length - 1;
+    document.getElementById("viewer-pos").textContent = i < 0 ? "" : `${i + 1} / ${events.length}`;
     if (!dialog.open) dialog.showModal();
     show(hasClip ? "video" : "photo");
   }
@@ -451,7 +453,12 @@
     }));
     const autoTag = current && current.tag_source === "ai" && current.tag && current.tag !== "false";
     confirmBtn.hidden = !autoTag;
-    if (autoTag) confirmBtn.textContent = `Confirmer « ${spName(current.tag)} »`;
+    if (autoTag) {
+      const key = document.createElement("span");
+      key.className = "key";
+      key.textContent = "C";
+      confirmBtn.replaceChildren(`Confirmer « ${spName(current.tag)} »`, key);
+    }
     spNote.textContent =
       sp.state === "pending" || (current?.ai.state === "pending" && sp.state !== "done") ? "identification en cours…" :
       sp.state === "failed" ? "identification impossible" :
@@ -574,7 +581,11 @@
       return box;
     }));
   }
-  photo.addEventListener("load", drawBoxes);
+  photo.addEventListener("load", () => {
+    drawBoxes();
+    document.getElementById("viewer-dl-photo-info").textContent =
+      `JPEG · ${photo.naturalWidth} × ${photo.naturalHeight}`;
+  });
   window.addEventListener("resize", drawBoxes);
   boxesToggle.addEventListener("click", () => {
     boxesToggle.setAttribute("aria-pressed", String(boxesToggle.getAttribute("aria-pressed") !== "true"));
@@ -590,6 +601,12 @@
   // Clavier : flèches pour passer d'un passage à l'autre ; 1 à 6 : espèces
   // fréquentes, X : fausse alerte, 0 : non marqué, C : confirmer le marquage auto
   dialog.addEventListener("keydown", e => {
+    if (e.key === "Escape" && !dlList.hidden) {
+      // Échap ferme d'abord le menu « Télécharger », pas la fenêtre
+      closeDownloads(true);
+      e.preventDefault();
+      return;
+    }
     if (e.target.closest("video, input, select")) return;
     const n = Number(e.key);
     if (e.key === "ArrowLeft") { step(-1); e.preventDefault(); }
@@ -601,7 +618,28 @@
   });
 
   switcher.querySelectorAll("button").forEach(b => b.addEventListener("click", () => show(b.dataset.show)));
+  /* ---------- Menu « Télécharger » ---------- */
+  const dlToggle = document.getElementById("viewer-dl-toggle");
+  const dlList = document.getElementById("viewer-dl-list");
+  function closeDownloads(focus = false) {
+    dlList.hidden = true;
+    dlToggle.setAttribute("aria-expanded", "false");
+    if (focus) dlToggle.focus();
+  }
+  dlToggle.addEventListener("click", () => {
+    const open = dlList.hidden;
+    dlList.hidden = !open;
+    dlToggle.setAttribute("aria-expanded", String(open));
+    if (open) dlList.querySelector("li:not([hidden]) a")?.focus();
+  });
+  dlList.addEventListener("click", e => { if (e.target.closest("a")) closeDownloads(); });
+  dialog.addEventListener("click", e => { if (!e.target.closest(".dl-menu")) closeDownloads(); });
+  dlList.addEventListener("focusout", e => {
+    if (!e.relatedTarget || !e.relatedTarget.closest(".dl-menu")) closeDownloads();
+  });
+
   dialog.addEventListener("close", () => {
+    closeDownloads();
     video.pause();
     newForm.hidden = true;
     // Les passages qui ne répondent plus au filtre disparaissent à la fermeture
@@ -611,7 +649,7 @@
 
   document.getElementById("viewer-close").addEventListener("click", () => dialog.close());
   document.getElementById("viewer-delete").addEventListener("click", async () => {
-    if (!current || !confirm("Supprimer définitivement cette photo ?")) return;
+    if (!current || !confirm("Supprimer ce passage (photo et vidéo) ?")) return;
     try {
       await RW.api(`/api/events/${current.id}`, { method: "DELETE" });
       events = events.filter(ev => ev.id !== current.id);

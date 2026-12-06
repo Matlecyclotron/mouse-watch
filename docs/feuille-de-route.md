@@ -279,6 +279,21 @@ Consulter les passages et les marquer depuis le téléphone, sans exposer le ser
 
 **Validée** le 6 décembre 2026 sur le serveur, avec une vraie caméra.
 
+## Version 6.5 (en cours) : visionneuse réorganisée et photo haute définition
+
+**Visionneuse regroupée (faite).** Les commandes de la fenêtre d'un passage étaient réparties sur quatre barres sans ordre : navigation et fermeture séparées, marquage coupé en deux, « Supprimer » collé aux téléchargements. Elles sont désormais rangées par rôle : en-tête (passage, rang, navigation, fermeture), affichage posé sur l'image, marquage en trois lignes (Proposé, Espèce, Sinon), puis Fichiers avec un seul menu « Télécharger » et la suppression à l'écart. Maquettes comparées : proposition A retenue (image en pleine largeur) contre un panneau latéral.
+
+**Photo haute définition (à faire).** La photo actuelle est une image du flux vidéo (1920 × 1080, compressée en H.264). Le capteur de la Camera Module 2 NoIR monte à 3280 × 2464. `rpicam-still` ne peut pas servir tel quel : MediaMTX occupe la caméra du Pi, et couper le flux pour une photo ferait perdre la vidéo au moment même du passage, avec 1 à 2 s de mise en route.
+
+Solution retenue : sur le Pi, un petit programme Python (Picamera2) prend la caméra à la place de la source `rpiCamera` de MediaMTX et produit deux flux à la fois :
+
+- un flux réduit, encodé en H.264 par le Pi et publié vers le MediaMTX du Pi comme aujourd'hui ; accepté : 4:3 (1640 × 1232) à 15 images par seconde ;
+- l'image pleine définition, dont les dernières sont gardées en mémoire ; le serveur demande, par HTTP, celle du moment du passage, sans coupure ni retard.
+
+Côté rtsp-web : réglage facultatif par caméra (adresse du service photo ; absent = rien ne change), fichier `HH-MM-SS-hd.jpg` à côté de la photo, copié sur le NAS, état suivi en base (migration), téléchargement depuis le menu « Télécharger », inclus dans les téléchargements groupés. MegaDetector et BioCLIP 2 pourront travailler sur cette photo, plus fine.
+
+Points à vérifier sur le Pi 3 (1 Go de mémoire) : débit du processeur d'image en pleine définition, nombre d'images gardées en mémoire (environ 12 Mo chacune), charge de l'encodage. Repli possible : une photo prise sur demande, sans mémoire d'avance.
+
 ## Version 7 : page Statistiques
 
 Une fois quelques semaines de données réunies, une page de l'interface présente :

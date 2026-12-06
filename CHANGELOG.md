@@ -1,5 +1,23 @@
 # Historique des versions
 
+## 6.5.0 — en préparation
+
+Visionneuse réorganisée ; photo haute définition prise par le Raspberry Pi
+(à venir).
+
+- La fenêtre d'un passage regroupe ses commandes par rôle : en-tête (passage
+  affiché, rang, plus récent / plus ancien, fermeture), commandes
+  d'affichage posées sur l'image (Vidéo / Photo, avis du détecteur, cadre
+  du détecteur), marquage en trois lignes (Proposé, Espèce, Sinon) et
+  barre Fichiers en bas.
+- Un seul bouton « Télécharger » ouvre la liste des fichiers du passage,
+  avec leur format et la taille de la photo ; « Supprimer le passage » est
+  mis à l'écart, à droite.
+- Les touches du clavier (C, X, 0) sont rappelées sur les boutons ; Échap
+  ferme d'abord la liste « Télécharger », puis la fenêtre.
+- Sur téléphone, la fenêtre occupe tout l'écran : commandes d'affichage sous
+  l'image, boutons de 44 px, espèces fréquentes sur deux colonnes.
+
 ## 6.4.0 — 2026-12-06
 
 Présences prolongées filmées sans interruption.
