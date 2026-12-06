@@ -3,7 +3,7 @@
 
 ## Point de départ
 
-Les versions 3 à 6.4 sont livrées et fusionnées dans la branche principale ; la dernière publiée sur GitHub (dépôt mouse-watch) est la 6.4.0. La souris ayant quitté son terrier, l'outil s'est ouvert à toute la faune sauvage : la version 6 a apporté le tri automatique par MegaDetector, la version 6.1 le thème sombre, les Réglages en onglets et le mode d'emploi. La version 6.2 a ajouté l'identification des espèces par BioCLIP 2, validée sur le serveur le 4 décembre 2026 . La version 6.3 a ajouté l'application pour téléphone (PWA), accessible par Tailscale, validée le 4 décembre 2026. La version 6.4 corrige l'enregistrement des présences de plus d'une minute, validée sur le serveur le 6 décembre 2026 ; la page Statistiques (version 7) suivra.
+Les versions 3 à 6.5 sont livrées et fusionnées dans la branche principale ; la dernière publiée sur GitHub (dépôt mouse-watch) est la 6.5.0. La souris ayant quitté son terrier, l'outil s'est ouvert à toute la faune sauvage : la version 6 a apporté le tri automatique par MegaDetector, la version 6.1 le thème sombre, les Réglages en onglets et le mode d'emploi. La version 6.2 a ajouté l'identification des espèces par BioCLIP 2, validée sur le serveur le 4 décembre 2026 . La version 6.3 a ajouté l'application pour téléphone (PWA), accessible par Tailscale, validée le 4 décembre 2026. La version 6.4 corrige l'enregistrement des présences de plus d'une minute, validée sur le serveur le 6 décembre 2026. La version 6.5 regroupe par rôle les commandes de la visionneuse, validée sur le serveur le 6 décembre 2026 ; la photo haute définition prise par le Pi y a été essayée puis écartée. La page Statistiques (version 7) suivra.
 
 La version actuelle repose sur deux briques installées sur le serveur Debian :
 
@@ -279,7 +279,7 @@ Consulter les passages et les marquer depuis le téléphone, sans exposer le ser
 
 **Validée** le 6 décembre 2026 sur le serveur, avec une vraie caméra.
 
-## Version 6.5 (en cours) : visionneuse réorganisée
+## Version 6.5 (livrée) : visionneuse réorganisée
 
 **Visionneuse regroupée (faite).** Les commandes de la fenêtre d'un passage étaient réparties sur quatre barres sans ordre : navigation et fermeture séparées, marquage coupé en deux, « Supprimer » collé aux téléchargements. Elles sont désormais rangées par rôle : en-tête (passage, rang, navigation, fermeture), affichage posé sur l'image, marquage en trois lignes (Proposé, Espèce, Sinon), puis Fichiers avec un seul menu « Télécharger » et la suppression à l'écart. Maquettes comparées : proposition A retenue (image en pleine largeur) contre un panneau latéral.
 

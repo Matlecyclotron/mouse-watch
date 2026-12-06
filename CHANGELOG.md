@@ -1,6 +1,6 @@
 # Historique des versions
 
-## 6.5.0 — en préparation
+## 6.5.0 — 2026-12-06
 
 Visionneuse réorganisée.
 
