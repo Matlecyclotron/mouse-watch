@@ -2,8 +2,7 @@
 
 ## 6.5.0 — en préparation
 
-Visionneuse réorganisée ; photo haute définition prise par le Raspberry Pi
-(à venir).
+Visionneuse réorganisée.
 
 - La fenêtre d'un passage regroupe ses commandes par rôle : en-tête (passage
   affiché, rang, plus récent / plus ancien, fermeture), commandes
