@@ -23,6 +23,7 @@ THRESHOLD_DEFAULTS = {
     "sensitivity": 6,      # 1 (peu sensible) à 10 (très sensible)
     "persistence": 2,      # images consécutives
     "cooldown": 20,        # secondes entre deux passages
+    "max_event": 60,       # durée maximale d'un passage (s), suites au-delà (6.4)
 }
 # Extrait vidéo (version 4) : activation et marges autour du passage
 VIDEO_DEFAULTS = {
@@ -35,6 +36,7 @@ LIMITS = {
     "sensitivity": (1, 10, int),
     "persistence": (1, 30, int),
     "cooldown": (0, 600, int),
+    "max_event": (30, 600, int),
     "pre_roll": (0, 10, int),
     "post_roll": (0, 10, int),
 }

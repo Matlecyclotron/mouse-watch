@@ -1,5 +1,31 @@
 # Historique des versions
 
+## 6.4.0 — 2026-12-06
+
+Présences prolongées filmées sans interruption.
+
+- Correction : un passage était coupé au bout de 60 secondes, et le passage
+  suivant, commencé aussitôt, était ignoré par le délai entre deux passages.
+  Un animal resté plusieurs minutes devant la caméra n'était donc filmé
+  qu'une minute sur deux, et son départ pouvait manquer.
+- Le passage qui suit une coupure est désormais une « suite » : il est
+  enregistré sans tenir compte du délai, avec sa photo, son extrait et son
+  analyse. La galerie et la visionneuse l'indiquent (« suite du passage
+  de 02:14:37 »).
+- Nouveau réglage par caméra, **Durée maximale d'un passage** (seuils) :
+  30 s à 10 min, 1 min par défaut. Valeur de départ dans
+  `detection_defaults.max_event`.
+- Le décor reste figé pendant toute la présence, suites comprises, pour
+  qu'un animal immobile ne s'y fonde pas. Après 30 minutes de présence
+  ininterrompue, il est réappris (objet tombé dans le champ).
+- Marquer un passage marque aussi les autres morceaux de la même présence
+  (sauf ceux que vous avez marqués autrement). Dans les données d'activité,
+  une présence compte pour un passage ; nouvelle colonne `suite_de` dans le
+  tableau des passages.
+- Base de données : colonne `continues`, ajoutée automatiquement ; les
+  passages existants sont repris sans changement.
+- Délai de relecture des extraits proportionnel à leur durée.
+
 ## 6.3.0 — 2026-12-04
 
 Application pour téléphone (PWA).

@@ -27,9 +27,8 @@ NOISE_FLOOR = 0.3            # % de l'image : en dessous, ce n'est rien
 GLOBAL_CHANGE = 45.0         # % de l'image qui change d'un coup : lumière
 GLOBAL_PAUSE = 3.0           # secondes d'attente après un changement global
 END_GAP = 0.7                # secondes sans mouvement pour clore un passage
-MAX_EVENT = 60.0             # durée maximale d'un passage
 LEARNING_RATE = 0.005        # adaptation du décor (≈ 15 s à 15 im/s)
-FREEZE_MAX = 60.0            # gel maximal du décor pendant une présence
+CHAIN_MAX = 1800.0           # présence continue au-delà de laquelle le décor est réappris
 STUCK_LEVEL = 25.0           # % de l'image vu en mouvement sans interruption...
 STUCK_TIME = 20.0            # ... pendant ce temps (s) : réapprentissage forcé
 LOG_SIZE = 50
@@ -41,6 +40,7 @@ AI_TEXT = {"animal": "animal", "person": "personne", "vehicle": "véhicule",
 RESULTS = {
     "saved": "Passage enregistré",
     "observed": "Passage détecté (observation)",
+    "continued": "Suite du passage enregistrée",
     "cooldown": "Ignoré : délai entre deux passages",
     "small": "Écarté : trop petit",
     "brief": "Écarté : trop bref",
@@ -85,6 +85,7 @@ class Detector(threading.Thread):
         self.zone_key = None
         self.zone_mask = None
         self.episode = None
+        self.chain = None
         self.pause_until = 0.0
         self.last_event_end = 0.0
 
@@ -110,6 +111,7 @@ class Detector(threading.Thread):
         alors pris pour du mouvement partout (bug corrigé en 4.0.1)."""
         self.bg = None
         self.episode = None
+        self.chain = None
         self.busy_since = None
         with self._lock:
             self.last_mask = None
@@ -243,11 +245,11 @@ class Detector(threading.Thread):
         if self.frames <= WARMUP_FRAMES:
             self.bg.apply(gray, learningRate=-1)
             return
-        if (self.episode and self.episode["best"] > 0
-                and now - self.episode["mono_start"] < FREEZE_MAX):
+        if (self.episode and self.episode["best"] > 0) or self.chain is not None:
             # Présence d'un objet de taille suffisante : le décor est figé pour
-            # ne pas absorber un animal immobile. Les petites taches (bruit du
-            # capteur) ne figent rien, sinon le décor ne s'adapterait plus.
+            # ne pas absorber un animal immobile, pendant tout le passage et ses
+            # suites (CHAIN_MAX au plus). Les petites taches (bruit du capteur)
+            # ne figent rien, sinon le décor ne s'adapterait plus.
             lr = 0.0
         elif now < self.pause_until:
             lr = 0.05
@@ -296,7 +298,8 @@ class Detector(threading.Thread):
                 ep = self.episode = {"mono_start": now, "start": wall, "last": now,
                                      "last_wall": wall, "max": 0.0, "consec": 0,
                                      "event": False, "best": 0.0, "frame": None,
-                                     "best_t": 0.0, "samples": [], "sample_t": 0.0}
+                                     "best_t": 0.0, "samples": [], "sample_t": 0.0,
+                                     "chain": self._take_chain(now)}
             ep["last"], ep["last_wall"] = now, wall
             ep["max"] = max(ep["max"], size)
             if size >= cfg["min_size"]:
@@ -314,10 +317,20 @@ class Detector(threading.Thread):
                     ep["event"] = True
             else:
                 ep["consec"] = 0
-            if now - ep["mono_start"] >= MAX_EVENT:
-                self._finish(cfg)
+            if now - ep["mono_start"] >= cfg["max_event"]:
+                self._finish(cfg, now, cut=True)
         elif ep is not None and now - ep["last"] > END_GAP:
-            self._finish(cfg)
+            self._finish(cfg, now)
+        elif ep is None and self.chain is not None and now - self.chain["at"] > END_GAP:
+            self.chain = None                  # l'animal est parti juste à la coupure
+
+    def _take_chain(self, now: float):
+        """Suite d'un passage coupé à la durée maximale, si le mouvement reprend
+        aussitôt (même présence) ; sinon None."""
+        chain, self.chain = self.chain, None
+        if chain is not None and now - chain["at"] <= END_GAP:
+            return chain
+        return None
 
     def _ai_frames(self, ep: dict) -> list:
         """Meilleure image (la photo du passage) puis quelques autres, réparties
@@ -331,13 +344,18 @@ class Detector(threading.Thread):
             frames += [others[i] for i in picks]
         return frames
 
-    def _finish(self, cfg: dict):
+    def _finish(self, cfg: dict, now: float, cut: bool = False):
+        """Clôt le passage en cours. cut : coupé parce qu'il a atteint la durée
+        maximale ; le mouvement qui suit aussitôt en sera la suite."""
         ep, self.episode = self.episode, None
         start, end = ep["start"], ep["last_wall"]
+        chain = ep["chain"]
         eid, analyse = None, False
         if ep["event"]:
             analyse = self.analyzer is not None and self.analyzer.available()
-            if start - self.last_event_end < cfg["cooldown"]:
+            # La suite d'un passage n'est pas soumise au délai entre deux
+            # passages : sans cela, une minute sur deux était perdue (6.4.0).
+            if chain is None and start - self.last_event_end < cfg["cooldown"]:
                 result = "cooldown"
                 analyse = False
             elif cfg["mode"] == "record":
@@ -345,11 +363,12 @@ class Detector(threading.Thread):
                 try:
                     eid = self.storage.save_event(self.cid, ep["frame"], start, end,
                                                   ep["best"], clip_expected=want_clip,
-                                                  ai_expected=analyse)
+                                                  ai_expected=analyse,
+                                                  continues=chain["root"] if chain else "")
                     if want_clip:
                         self.recorder.request(eid, self.cid, start, end,
                                               cfg["pre_roll"], cfg["post_roll"])
-                    result = "saved"
+                    result = "continued" if chain and chain["root"] else "saved"
                 except Exception:              # noqa: BLE001 — ne jamais arrêter la détection
                     log.exception("[%s] enregistrement impossible", self.cid)
                     result, analyse = "observed", False
@@ -357,7 +376,9 @@ class Detector(threading.Thread):
                 result = "observed"
             if result != "cooldown":
                 self.last_event_end = end
-            if result != "saved":
+            if cut and result != "cooldown":
+                self._start_chain(chain, eid, start, end, now)
+            if result not in ("saved", "continued"):
                 log.info("[%s] %s (%.1f %%)", self.cid, RESULTS[result], ep["best"])
         elif ep["max"] < cfg["min_size"]:
             result = "small"
@@ -371,6 +392,20 @@ class Detector(threading.Thread):
                 entry["ai"] = ""
                 if eid:
                     self.storage.set_ai_result(eid, "off")
+
+    def _start_chain(self, chain, eid, start: float, end: float, now: float):
+        """Prépare la suite d'un passage coupé à la durée maximale."""
+        root = chain["root"] if chain else (eid or "")
+        since = chain["since"] if chain else start
+        if end - since >= CHAIN_MAX:
+            # Présence ininterrompue depuis trop longtemps : sans doute un objet
+            # posé dans le champ (branche, feuille…), plus un animal. Le décor
+            # est réappris et l'objet y est intégré.
+            log.warning("[%s] présence continue depuis %.0f min : réapprentissage du décor",
+                        self.cid, (end - since) / 60)
+            self._relearn()
+            return
+        self.chain = {"root": root, "since": since, "at": now}
 
     def _ai_logged(self, entry: dict, verdict):
         """Ajoute le verdict de MegaDetector (et l'espèce proposée) au journal."""

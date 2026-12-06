@@ -58,8 +58,8 @@ Raspberry Pi + caméra          Serveur Debian                                  
 ## Installation ou mise à jour (Debian 12 ou 13)
 
 ```bash
-curl -L -o mouse-watch-6.3.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.3.0.tar.gz
-tar xzf mouse-watch-6.3.0.tar.gz && cd mouse-watch-6.3.0
+curl -L -o mouse-watch-6.4.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.4.0.tar.gz
+tar xzf mouse-watch-6.4.0.tar.gz && cd mouse-watch-6.4.0
 sudo ./install.sh            # ou : sudo ./install.sh --sans-ia
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -70,7 +70,7 @@ passez par Git sur le serveur, après `gh auth login` :
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v6.3.0
+cd mouse-watch && git checkout v6.4.0
 ```
 
 Ouvrez ensuite `http://<adresse-du-serveur>:8080/`.
@@ -223,6 +223,17 @@ précédente.
 Si l'extrait échoue, la photo est tout de même conservée, et le passage est
 marqué « vidéo indisponible ».
 
+Un passage dure au plus une minute (réglable de 30 secondes à 10 minutes :
+**Durée maximale d'un passage**, dans les seuils). Un animal qui reste plus
+longtemps donne plusieurs passages consécutifs, chacun avec sa photo et son
+extrait : le premier, puis ses « suites », enregistrées sans tenir compte du
+délai entre deux passages, si bien que toute la présence est filmée. La
+galerie les signale par « suite » ; marquer l'un d'eux marque aussi les
+autres, et l'ensemble ne compte que pour un passage dans les données
+d'activité (colonne `suite_de` de l'export). Après 30 minutes de présence
+ininterrompue, le décor est réappris, pour qu'un objet tombé dans le champ
+ne soit pas enregistré indéfiniment.
+
 ## Tri automatique (MegaDetector)
 
 La détection de mouvement réagit à tout ce qui bouge : ombres, feuilles,
@@ -370,7 +381,8 @@ période, la caméra, les passages retenus et le format :
   (une ligne par passage, avec l'espèce et son nom latin, qui l'a indiquée,
   le verdict du détecteur et l'espèce proposée par l'identification avec sa
   confiance), *Jours* ou *Nuits* (une ligne par jour ou par nuit, y compris
-  sans passage, avec le nombre de passages par espèce) et *Notice*
+  sans passage, avec le nombre de passages par espèce, une présence en
+  plusieurs morceaux comptant pour un) et *Notice*
   (signification de chaque colonne) ;
 - **CSV (.zip)** : les mêmes tableaux en fichiers texte.
 
@@ -400,6 +412,7 @@ peut passer plusieurs fois, et l'entrée ne se distingue pas de la sortie.
    | Sensibilité | contraste nécessaire pour voir un mouvement | 6/10 |
    | Persistance | images consécutives avant de retenir un passage | 2 |
    | Délai entre deux passages | un oiseau qui picore = une seule photo | 20 s |
+   | Durée maximale d'un passage | au-delà, la présence continue dans une « suite » | 1 min |
 
    Avec le tri automatique, mieux vaut des seuils permissifs : les fausses
    alertes en plus sont écartées par MegaDetector, alors qu'un animal manqué

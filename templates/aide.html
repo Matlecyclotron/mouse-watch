@@ -49,6 +49,7 @@
           <tr><td>Sensibilité</td><td>Contraste nécessaire pour voir un mouvement. Plus haute : détecte les animaux peu contrastés, mais aussi plus d'ombres.</td><td>1 à 10</td><td>6</td></tr>
           <tr><td>Persistance</td><td>Images analysées consécutives (jusqu'à 15 par seconde) avant de retenir un passage. Plus haute : moins de fausses alertes, mais un oiseau rapide peut être manqué.</td><td>1 à 15</td><td>2</td></tr>
           <tr><td>Délai entre deux passages</td><td>Temps minimal entre deux passages enregistrés : un oiseau qui picore longtemps ne donne qu'un passage.</td><td>0 à 120 s</td><td>20 s</td></tr>
+          <tr><td>Durée maximale d'un passage</td><td>Au-delà, le passage est clos et un nouveau commence aussitôt, sa «&nbsp;suite&nbsp;», enregistrée sans tenir compte du délai entre deux passages : un animal qui reste longtemps est filmé sans interruption, en plusieurs extraits. Plus longue : moins de morceaux, mais des extraits plus lourds.</td><td>30 s à 10 min</td><td>1 min</td></tr>
         </tbody>
       </table>
     </div>
@@ -92,6 +93,7 @@
     <dl class="help-dl">
       <dt>Enregistrer un extrait</dt><dd>Case à cocher, propre à chaque caméra.</dd>
       <dt>Avant et après le passage</dt><dd>De 0 à 10 secondes chacun (départ : 2 s).</dd>
+      <dt>Présence prolongée</dt><dd>Un extrait ne dépasse pas la durée maximale d'un passage (onglet Détection, Seuils). Un animal qui reste plus longtemps donne plusieurs passages qui se suivent, chacun avec sa photo et son extrait ; la galerie les signale par « suite ». Marquer l'un d'eux marque aussi les autres, et l'ensemble ne compte que pour un passage dans les données d'activité. Au-delà de 30 minutes de présence ininterrompue, le décor est réappris : un objet posé dans le champ (branche, feuille) cesse alors d'être enregistré.</dd>
       <dt>Durée du tampon</dt><dd>Clé <code>video.buffer_minutes</code> du fichier de configuration (départ : 30 minutes, soit 0,5 à 1 Go sur le disque du serveur en 1080p).</dd>
     </dl>
   </section>

@@ -6,7 +6,7 @@
   const MAX_ZOOM = 8;
   const MAX_POINTS = 200;
   const MODE_DOT = { off: "off", observe: "obs", record: "rec" };
-  const RESULT_DOT = { saved: "rec", observed: "obs", cooldown: "warn", small: "off", brief: "off", global: "off" };
+  const RESULT_DOT = { saved: "rec", continued: "rec", observed: "obs", cooldown: "warn", small: "off", brief: "off", global: "off" };
   const NAS_TEXT = {
     ok: "Disponible", checking: "Vérification…", missing: "Non monté : dossier introuvable",
     unreachable: "Injoignable", denied: "Écriture refusée (droits du partage)", disabled: "Non configuré : photos conservées sur le serveur",
@@ -289,6 +289,7 @@
     sensitivity: v => `${v <= 3 ? "faible" : v <= 7 ? "moyenne" : "élevée"} (${v}/10)`,
     persistence: v => `${v} image${v > 1 ? "s" : ""}`,
     cooldown: v => `${v} s`,
+    max_event: v => v < 60 ? `${v} s` : `${Math.floor(v / 60)} min${v % 60 ? ` ${v % 60} s` : ""}`,
     pre_roll: v => `${v} s`,
     post_roll: v => `${v} s`,
   };

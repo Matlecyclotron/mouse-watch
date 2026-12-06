@@ -60,8 +60,8 @@ Raspberry Pi + camera          Debian server                                   B
 ## Installing or upgrading (Debian 12 or 13)
 
 ```bash
-curl -L -o mouse-watch-6.3.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.3.0.tar.gz
-tar xzf mouse-watch-6.3.0.tar.gz && cd mouse-watch-6.3.0
+curl -L -o mouse-watch-6.4.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.4.0.tar.gz
+tar xzf mouse-watch-6.4.0.tar.gz && cd mouse-watch-6.4.0
 sudo ./install.sh            # or: sudo ./install.sh --sans-ia (without AI)
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -72,7 +72,7 @@ Git on the server, after `gh auth login`:
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v6.3.0
+cd mouse-watch && git checkout v6.4.0
 ```
 
 Then open `http://<server-address>:8080/`.
@@ -219,6 +219,17 @@ start slightly earlier than requested, on the previous keyframe.
 If a clip fails, the photo is still kept, and the passage is marked "video
 unavailable".
 
+A passage lasts at most one minute (adjustable from 30 seconds to 10
+minutes: *Durée maximale d'un passage*, among the thresholds). An animal that
+stays longer gives several consecutive passages, each with its photo and
+clip: the first one, then its follow-ups ("suite"), recorded regardless of
+the delay between passages, so the whole presence is filmed. The gallery
+marks them with "suite"; tagging one tags the others, and together they
+count as a single passage in the activity data (`suite_de` column of the
+export). After 30 minutes of uninterrupted presence, the background is
+relearnt, so that an object fallen into the field of view is not recorded
+forever.
+
 ## Automatic sorting (MegaDetector)
 
 Motion detection reacts to anything that moves: shadows, leaves, insects,
@@ -360,7 +371,8 @@ lets you choose the period, camera, passages to keep and format:
   *Passages* (one row per passage, with the species and its Latin name, who
   tagged it, the detector's verdict and the species suggested by the
   identification with its confidence), *Jours* or *Nuits* (one row per day or night,
-  including those with no passage, with passages per species) and *Notice*
+  including those with no passage, with passages per species, a presence
+  split into several pieces counting as one) and *Notice*
   (meaning of each column);
 - **CSV (.zip)**: the same tables as text files.
 
@@ -392,6 +404,7 @@ pass several times, and entering cannot be told apart from leaving.
    | Sensitivity | contrast needed to see motion | 6/10 |
    | Persistence | consecutive frames before a passage is kept | 2 |
    | Delay between passages | a bird pecking around gives a single photo | 20 s |
+   | Maximum passage duration | beyond it, the presence continues in a "follow-up" | 1 min |
 
    With automatic sorting, permissive thresholds work best: extra false
    alarms are removed by MegaDetector, whereas an animal missed by motion

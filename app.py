@@ -45,7 +45,7 @@ from settings import SettingsError, SettingsStore  # noqa: E402
 from species import GROUPS, REFERENCE_SPECIES, SpeciesError, SpeciesStore  # noqa: E402
 from storage import NasTimeout, Storage  # noqa: E402
 
-__version__ = "6.3.0"
+__version__ = "6.4.0"
 
 log = logging.getLogger("rtsp-web")
 ID_RE = re.compile(r"^[a-z0-9_-]{1,32}$")
@@ -196,8 +196,15 @@ def create_app(ctx: dict) -> Flask:
         except ValueError:
             abort(400)
         names = {c["id"]: c.get("name", c["id"]) for c in cfg["cameras"]}
+        roots = {}
         for ev in events:
             ev["camera_name"] = names.get(ev["camera"], ev["camera"])
+            if ev["continues"]:
+                # Début de la présence dont ce passage est la suite (6.4)
+                if ev["continues"] not in roots:
+                    root = storage.get_event(ev["continues"])
+                    roots[ev["continues"]] = root["start"] if root else None
+                ev["continues_start"] = roots[ev["continues"]]
         return jsonify(events)
 
     def event_or_404(eid):
@@ -214,8 +221,8 @@ def create_app(ctx: dict) -> Flask:
         tag = (request.get_json(force=True, silent=True) or {}).get("tag")
         if not species.valid_tag(tag):
             return jsonify({"error": "espèce inconnue"}), 400
-        storage.set_tag(eid, tag)
-        return jsonify({"ok": True, "tag": tag})
+        tagged = storage.tag_by_user(eid, tag)
+        return jsonify({"ok": True, "tag": tag, "tagged": tagged})
 
     # ------------------------------------------- tri des passages anciens
     @app.post("/api/ai/backfill")
@@ -447,10 +454,11 @@ def create_app(ctx: dict) -> Flask:
         tag = body.get("tag")
         if not species.valid_tag(tag):
             return jsonify({"error": "espèce inconnue"}), 400
+        tagged = {}
         for event in events:
-            storage.set_tag(event["id"], tag)
-        log.info("marquage groupé : %d passage(s) → %s", len(events), tag or "non marqué")
-        return jsonify({"tagged": [e["id"] for e in events], "tag": tag})
+            tagged.update(dict.fromkeys(storage.tag_by_user(event["id"], tag)))
+        log.info("marquage groupé : %d passage(s) → %s", len(tagged), tag or "non marqué")
+        return jsonify({"tagged": list(tagged), "tag": tag})
 
     @app.post("/api/events/archive")
     def api_batch_archive():

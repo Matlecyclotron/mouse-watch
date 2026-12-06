@@ -85,6 +85,11 @@
     const b = document.createElement("span");
     b.className = "muted";
     b.textContent = `${RW.fmtNumber(ev.duration)} s`;
+    if (ev.continues) {
+      // Morceau d'une présence plus longue que la durée maximale d'un passage
+      b.textContent += " · suite";
+      b.title = ev.continues_start ? `Suite du passage de ${RW.fmtTime(ev.continues_start)}` : "Suite d'un passage";
+    }
     cap.append(a, b);
     fig.append(btn, cap);
     return fig;
@@ -323,6 +328,7 @@
       `${ev.camera_name} · ${d.toLocaleDateString("fr-FR", { day: "numeric", month: "long" })} à ${RW.fmtTime(ev.start)}`;
     document.getElementById("viewer-info").textContent =
       `Durée ${RW.fmtNumber(ev.duration)} s · taille ${RW.fmtNumber(ev.size)} % de l'image` +
+      (ev.continues ? ` · suite du passage de ${ev.continues_start ? RW.fmtTime(ev.continues_start) : "—"}` : "") +
       clipNote + (ev.location === "pending" ? " · en attente de copie sur le NAS" : "");
     showAi(ev);
     document.getElementById("viewer-download").href = `/api/events/${ev.id}/photo?download=1`;
@@ -481,9 +487,12 @@
   async function setTag(tag) {
     if (!current) return;
     try {
-      await RW.api(`/api/events/${current.id}/tag`, { method: "PUT", body: { tag } });
-      current.tag = tag;
-      current.tag_source = tag ? "user" : "";
+      const res = await RW.api(`/api/events/${current.id}/tag`, { method: "PUT", body: { tag } });
+      // Le marquage s'étend aux autres morceaux de la même présence
+      const done = new Set(res.tagged || [current.id]);
+      for (const e of [current, ...events]) {
+        if (done.has(e.id)) { e.tag = tag; e.tag_source = tag ? "user" : ""; }
+      }
       showTag();
       render();
     } catch (err) {

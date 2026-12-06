@@ -72,6 +72,10 @@ def passage_columns(period: str) -> list:
          "l'espèce proposée (0 à 1). Au-dessus du seuil (0,85 par défaut), une espèce de la liste "
          "marque le passage automatiquement."),
         ("duree_s", "Durée (s)", 2.2, "Durée du passage, en secondes."),
+        ("suite_de", "Suite de", 6.0, "Identifiant du premier passage quand celui-ci en est la "
+         "suite : une présence plus longue que la durée maximale d'un passage est enregistrée en "
+         "plusieurs morceaux, comptés une seule fois dans les tableaux par jour ou par nuit. "
+         "Vide : début d'une présence."),
         ("taille_pct", "Taille (%)", 2.2, "Plus grande part de l'image occupée par l'objet détecté."),
         ("video", "Vidéo", 1.8, "Un extrait vidéo a été enregistré."),
         ("supprime", "Supprimé", 2.2, "La photo et la vidéo ont été supprimées ; le passage reste compté."),
@@ -118,7 +122,8 @@ def unit_columns(period: str) -> list:
              "(données antérieures à la version 5)."),
             ("observation_active_h", "Observation de nuit (h)", 3.6, "Part de l'observation située "
              "entre le coucher et le lever du soleil."),
-            ("passages", "Passages", 2.2, "Nombre de passages retenus cette nuit-là."),
+            ("passages", "Passages", 2.2, "Nombre de passages retenus cette nuit-là ; une "
+             "présence enregistrée en plusieurs morceaux (suites) compte pour un."),
             ("passages_par_heure", "Passages par heure", 3.2, "Passages divisés par les heures "
              "d'observation (vide si moins d'un quart d'heure d'observation). C'est le chiffre "
              "comparable d'une nuit à l'autre."),
@@ -152,7 +157,8 @@ def unit_columns(period: str) -> list:
          "(données antérieures à la version 5)."),
         ("observation_active_h", "Observation de jour (h)", 3.6, "Part de l'observation située "
          "entre le lever et le coucher du soleil."),
-        ("passages", "Passages", 2.2, "Nombre de passages retenus ce jour-là."),
+        ("passages", "Passages", 2.2, "Nombre de passages retenus ce jour-là ; une "
+         "présence enregistrée en plusieurs morceaux (suites) compte pour un."),
         ("passages_par_heure", "Passages par heure", 3.2, "Passages divisés par les heures "
          "d'observation (vide si moins d'un quart d'heure d'observation). C'est le chiffre "
          "comparable d'un jour à l'autre."),
@@ -287,7 +293,7 @@ class Stats(threading.Thread):
         rows = self.storage._sql(
             "SELECT changes FROM settings_log WHERE camera=? AND ts>=? AND ts<?",
             (camera, a, b), fetch=True)
-        keys = {"zones", "min_size", "sensitivity", "persistence", "cooldown"}
+        keys = {"zones", "min_size", "sensitivity", "persistence", "cooldown", "max_event"}
         return any(keys & set(json.loads(r[0])) for r in rows)
 
     # ------------------------------------------------------------------ météo
@@ -450,7 +456,8 @@ class Stats(threading.Thread):
                 "espece_proposee": (names.get(sp["key"]) or ref_names.get(sp["key"], sp["key"]))
                                    if sp["state"] == "done" and sp["key"] else "",
                 "espece_confiance": sp["conf"] if sp["state"] == "done" and sp["key"] else None,
-                "duree_s": ev["duration"], "taille_pct": ev["size"],
+                "duree_s": ev["duration"], "suite_de": ev["continues"],
+                "taille_pct": ev["size"],
                 "video": "oui" if ev["clip_state"] == "ok" else "non",
                 "supprime": "oui" if ev["deleted"] else "non",
                 "horodatage_utc": dt.datetime.fromtimestamp(ts, dt.timezone.utc)
@@ -493,8 +500,13 @@ class Stats(threading.Thread):
             return []
         start = self._unit_start(max(min(known), since or 0))
         last = min(until or time.time(), time.time())
-        by_unit = {}
+        by_unit, chains = {}, set()
         for ev in events:
+            # Une présence coupée en plusieurs passages (6.4) compte une fois
+            chain = ev["continues"] or ev["id"]
+            if chain in chains:
+                continue
+            chains.add(chain)
             by_unit.setdefault((self._unit_start(ev["start"]), ev["camera"]), []).append(ev)
 
         rows = []
