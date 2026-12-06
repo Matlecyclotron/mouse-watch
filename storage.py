@@ -76,6 +76,11 @@ class Storage(threading.Thread):
                         "sp_conf REAL NOT NULL DEFAULT 0",
                         "sp_json TEXT NOT NULL DEFAULT ''"):
                 self._db.execute(f"ALTER TABLE events ADD COLUMN {ddl}")
+        if "continues" not in columns:           # mise à jour depuis la version 6.3
+            # Identifiant du premier passage quand celui-ci en est la suite
+            # (présence plus longue que la durée maximale d'un passage)
+            self._db.execute("ALTER TABLE events ADD COLUMN continues TEXT NOT NULL DEFAULT ''")
+        self._db.execute("CREATE INDEX IF NOT EXISTS events_continues ON events(continues)")
         self._migrate_species()
         # Extraits ou analyses en cours lors d'un arrêt : perdus, la photo reste
         self._db.execute("UPDATE events SET clip_state='failed' WHERE clip_state='pending'")
@@ -141,12 +146,13 @@ class Storage(threading.Thread):
     def _row(row) -> dict:
         (eid, camera, start, end, size, rel, location, clip_state, tag, deleted,
          tag_source, ai_state, ai_label, ai_conf, ai_json,
-         sp_state, sp_key, sp_conf, sp_json) = row
+         sp_state, sp_key, sp_conf, sp_json, continues) = row
         return {"id": eid, "camera": camera, "start": start, "end": end,
                 "duration": round(end - start, 1), "size": round(size, 1),
                 "file": rel, "location": location, "clip_state": clip_state,
                 "clip": rel[:-4] + ".mp4" if clip_state == "ok" and not deleted else None,
                 "tag": tag, "tag_source": tag_source, "deleted": bool(deleted),
+                "continues": continues,
                 "ai": {"state": ai_state, "label": ai_label, "conf": round(ai_conf, 3),
                        "detections": json.loads(ai_json) if ai_json else []},
                 "species": {"state": sp_state, "key": sp_key, "conf": round(sp_conf, 3),
@@ -160,8 +166,10 @@ class Storage(threading.Thread):
 
     # ------------------------------------------------------------- écriture
     def save_event(self, camera: str, frame, start: float, end: float, size: float,
-                   clip_expected: bool = False, ai_expected: bool = False) -> str:
-        """Enregistre la photo d'un passage (appelé par la détection)."""
+                   clip_expected: bool = False, ai_expected: bool = False,
+                   continues: str = "") -> str:
+        """Enregistre la photo d'un passage (appelé par la détection).
+        continues : identifiant du premier passage dont celui-ci est la suite."""
         stamp = dt.datetime.fromtimestamp(start)
         folder = os.path.join(camera, stamp.strftime("%Y-%m-%d"))
         name = stamp.strftime("%H-%M-%S")
@@ -187,6 +195,8 @@ class Storage(threading.Thread):
                 "end": dt.datetime.fromtimestamp(end).isoformat(timespec="milliseconds"),
                 "duration_s": round(end - start, 2), "size_percent": round(size, 2),
                 "photo": os.path.basename(rel)}
+        if continues:
+            meta["suite_de"] = continues
         with open(path[:-4] + ".json", "w", encoding="utf-8") as fh:
             json.dump(meta, fh, indent=2, ensure_ascii=False)
 
@@ -197,9 +207,10 @@ class Storage(threading.Thread):
                     [cv2.IMWRITE_JPEG_QUALITY, 80])
 
         self._sql("INSERT INTO events (id, camera, start, end, size, rel, location, clip_state, "
-                  "ai_state) VALUES (?,?,?,?,?,?,?,?,?)",
+                  "ai_state, continues) VALUES (?,?,?,?,?,?,?,?,?,?)",
                   (eid, camera, start, end, size, rel, "pending",
-                   "pending" if clip_expected else "none", "pending" if ai_expected else "off"))
+                   "pending" if clip_expected else "none", "pending" if ai_expected else "off",
+                   continues))
         log.info("[%s] passage enregistré : %s", camera, rel)
         self._wake.set()
         return eid
@@ -270,6 +281,25 @@ class Storage(threading.Thread):
         (liste des espèces) ; source vaut « user » ou « ai »."""
         self._sql("UPDATE events SET tag=?, tag_source=? WHERE id=?",
                   (tag, source if tag else "", eid))
+
+    def tag_by_user(self, eid: str, tag: str) -> list:
+        """Marquage par l'utilisateur, étendu aux autres morceaux de la même
+        présence (passage coupé à la durée maximale et ses suites) : ceux qui
+        ne portent pas de marquage de l'utilisateur, ou qui portent le même
+        que le passage avant correction. Renvoie les identifiants marqués."""
+        rows = self._sql("SELECT continues, tag FROM events WHERE id=?", (eid,), fetch=True)
+        if not rows:
+            return []
+        root, old = rows[0][0] or eid, rows[0][1]
+        with self._db_lock:
+            others = [r[0] for r in self._db.execute(
+                "SELECT id FROM events WHERE (id=? OR continues=?) AND id!=? AND deleted=0 "
+                "AND (tag_source!='user' OR tag=?)", (root, root, eid, old))]
+            ids = [eid] + others
+            self._db.executemany("UPDATE events SET tag=?, tag_source=? WHERE id=?",
+                                 [(tag, "user" if tag else "", i) for i in ids])
+            self._db.commit()
+        return ids
 
     def set_ai_result(self, eid: str, state: str, label: str = "", conf: float = 0.0,
                       detections=None):

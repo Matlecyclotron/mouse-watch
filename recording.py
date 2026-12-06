@@ -99,7 +99,9 @@ class Recorder(threading.Thread):
             "format": "mp4",
         })
         try:
-            with urllib.request.urlopen(f"{self.playback}/get?{query}", timeout=60) as resp:
+            # Un passage peut durer jusqu'à 10 minutes (6.4) : délai à proportion
+            timeout = max(60.0, job["duration"] / 2)
+            with urllib.request.urlopen(f"{self.playback}/get?{query}", timeout=timeout) as resp:
                 return resp.read()
         except urllib.error.HTTPError as exc:
             if exc.code == 404:                # rien d'enregistré sur cette période

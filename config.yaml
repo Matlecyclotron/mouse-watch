@@ -88,6 +88,8 @@ detection_defaults:
   sensitivity: 6         # 1 à 10
   persistence: 2         # images consécutives
   cooldown: 20           # secondes entre deux passages
+  max_event: 60          # durée maximale d'un passage (30 à 600 s) ; au-delà, la présence
+                         # continue dans une « suite » enregistrée sans délai (version 6.4)
 
 # Une entrée par caméra. Pour un Raspberry Pi sous MediaMTX, l'adresse est
 # rtsp://<ip-du-pi>:8554/<nom-du-chemin> (le chemin défini dans le mediamtx.yml du Pi).

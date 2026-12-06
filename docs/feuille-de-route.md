@@ -3,7 +3,7 @@
 
 ## Point de départ
 
-Les versions 3 à 6.3 sont livrées et fusionnées dans la branche principale ; la dernière publiée sur GitHub (dépôt mouse-watch) est la 6.1.0. La souris ayant quitté son terrier, l'outil s'est ouvert à toute la faune sauvage : la version 6 a apporté le tri automatique par MegaDetector, la version 6.1 le thème sombre, les Réglages en onglets et le mode d'emploi. La version 6.2 a ajouté l'identification des espèces par BioCLIP 2, validée sur le serveur le 4 décembre 2026 . La version 6.3 a ajouté l'application pour téléphone (PWA), accessible par Tailscale, validée le 4 décembre 2026 ; la page Statistiques (version 7) suivra.
+Les versions 3 à 6.4 sont livrées et fusionnées dans la branche principale ; la dernière publiée sur GitHub (dépôt mouse-watch) est la 6.4.0. La souris ayant quitté son terrier, l'outil s'est ouvert à toute la faune sauvage : la version 6 a apporté le tri automatique par MegaDetector, la version 6.1 le thème sombre, les Réglages en onglets et le mode d'emploi. La version 6.2 a ajouté l'identification des espèces par BioCLIP 2, validée sur le serveur le 4 décembre 2026 . La version 6.3 a ajouté l'application pour téléphone (PWA), accessible par Tailscale, validée le 4 décembre 2026. La version 6.4 corrige l'enregistrement des présences de plus d'une minute, validée sur le serveur le 6 décembre 2026 ; la page Statistiques (version 7) suivra.
 
 La version actuelle repose sur deux briques installées sur le serveur Debian :
 
@@ -266,6 +266,19 @@ Consulter les passages et les marquer depuis le téléphone, sans exposer le ser
 
 **Limite connue.** Le direct ne fonctionne pas par `tailscale serve` : la page en HTTPS appelle les ports WebRTC (8889) et HLS (8888) de MediaMTX, qui ne sont pas relayés en HTTPS, et WebRTC devrait annoncer l'adresse Tailscale (`webrtcAdditionalHosts`). À traiter plus tard si le direct sur le téléphone devient utile.
 
+## Version 6.4 (livrée) : présences prolongées
+
+**Constat** (5 décembre 2026). Une souris restée quasiment immobile plusieurs minutes devant la caméra a donné plusieurs fichiers, et le dernier s'arrêtait avant son départ. Cause : un passage était clos d'office à 60 secondes (`MAX_EVENT`), et le passage suivant, commencé à l'image d'après, tombait sous le délai entre deux passages (20 s) et était ignoré. Une minute sur deux était perdue. La segmentation d'une minute de MediaMTX n'y était pour rien.
+
+- Le passage qui suit une coupure est une « suite » (colonne `continues` : identifiant du premier passage) : pas de délai, photo, extrait et analyse propres.
+- Durée maximale d'un passage réglable par caméra (`max_event`, 30 à 600 s, 60 par défaut), dans les seuils.
+- Décor figé pendant toute la présence (l'ancien plafond de 60 s, `FREEZE_MAX`, aurait fondu un animal immobile dans le décor avec des passages plus longs). Garde-fou : réapprentissage après 30 minutes de présence ininterrompue (`CHAIN_MAX`).
+- Marquage étendu aux morceaux d'une même présence ; une présence compte pour un passage dans les tableaux par jour ou par nuit ; colonne `suite_de` dans l'export.
+
+**Essais** : scénario simulé (rectangle quasi immobile 150 s, durée maximale 30 s) : l'ancienne version enregistre 0–60 s et 120–150 s, la nouvelle cinq morceaux contigus reliés au premier. Garde-fou, migration d'une base 6.3, API, export et pages vérifiés localement.
+
+**Validée** le 6 décembre 2026 sur le serveur, avec une vraie caméra.
+
 ## Version 7 : page Statistiques
 
 Une fois quelques semaines de données réunies, une page de l'interface présente :
@@ -325,6 +338,7 @@ La qualité de la détection dépend autant de l'installation que du logiciel ; 
 | Interface : thème sombre, Réglages en onglets, mode d'emploi | Version 6.1 (livrée) | Faible | Version 6 |
 | Identification des espèces par BioCLIP 2 | Version 6.2 (livrée) | Moyenne | Version 6, environ 5 Go de mémoire vive et d'échange réunies |
 | Application pour téléphone (PWA) via Tailscale | Version 6.3 (livrée) | Faible | Version 6.2, Tailscale avec HTTPS |
+| Présences prolongées filmées sans interruption | Version 6.4 (livrée) | Faible | Version 4 |
 | Page Statistiques (par espèce) | Version 7 | Moyenne | Versions 5 et 6, quelques semaines de données |
 | Historique daté des sites (déplacement de la caméra) | Plus tard | Moyenne | Version 5.2 |
 | Commande de l'éclairage par le Pi | Plus tard | Faible | Relais ou transistor sur le Pi |
