@@ -45,7 +45,7 @@ from settings import SettingsError, SettingsStore  # noqa: E402
 from species import GROUPS, REFERENCE_SPECIES, SpeciesError, SpeciesStore  # noqa: E402
 from storage import NasTimeout, Storage  # noqa: E402
 
-__version__ = "6.5.0"
+__version__ = "6.6.0"
 
 log = logging.getLogger("rtsp-web")
 ID_RE = re.compile(r"^[a-z0-9_-]{1,32}$")
@@ -300,7 +300,7 @@ def create_app(ctx: dict) -> Flask:
                 day = dt.date.fromisoformat(value) + dt.timedelta(days=extra_days)
             except ValueError:
                 abort(400, f"date invalide pour « {name} » (attendu : AAAA-MM-JJ)")
-            return dt.datetime(day.year, day.month, day.day, hour).timestamp()
+            return stats.boundary(day, hour)
         camera = request.args.get("camera") or None
         if camera:
             camera_or_404(camera)
@@ -317,7 +317,7 @@ def create_app(ctx: dict) -> Flask:
     @app.get("/api/export")
     def api_export():
         filters = export_filters()
-        stamp = dt.date.today().isoformat()
+        stamp = dt.datetime.now(stats.site.zone).date().isoformat()
         if request.args.get("format", "ods") == "csv":
             data, mime, name = (export.csv_zip(stats, **filters), "application/zip",
                                 f"donnees-activite_{stamp}.zip")
@@ -652,6 +652,7 @@ def main():
             det.stop()
         for det in detectors.values():
             det.join(timeout=5)
+        stats.surveillance.close()
         sys.exit(0)
 
     signal.signal(signal.SIGTERM, shutdown)

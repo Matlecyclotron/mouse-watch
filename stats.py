@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Les contributeurs de rtsp-web
 """
-Collecte des données d'activité (versions 5 et 6).
+Collecte et export des données d'activité.
 
   - périodes d'observation : quand chaque caméra surveillait réellement
     (position Enregistrement, analyse active) ;
@@ -16,19 +16,24 @@ Tout est conservé dans la base SQLite du stockage (events.db).
 import datetime as dt
 import json
 import logging
+import math
+import os
 import re
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from dataclasses import dataclass
+from zoneinfo import ZoneInfo
 
 import astro
+from surveillance import Surveillance
 from species import REFERENCE_SPECIES
 
 log = logging.getLogger("rtsp-web.stats")
 
-TICK = 30                       # secondes entre deux relevés d'observation
+TICK = 30                       # secondes entre deux vérifications de la copie NAS
 WEATHER_INTERVAL = 6 * 3600     # secondes entre deux récupérations météo
 WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
 WEATHER_VARS = ("temperature_2m", "relative_humidity_2m", "precipitation",
@@ -48,7 +53,7 @@ AI_LABELS = {"animal": "animal", "person": "personne", "vehicle": "véhicule", "
 def passage_columns(period: str) -> list:
     night = period == "night"
     cols = [
-        ("date", "Date", 2.6, "Date du passage (heure locale du serveur)."),
+        ("date", "Date", 2.6, "Date du passage (heure locale du site)."),
         ("heure", "Heure", 2.2, "Heure de début du passage (heure locale)."),
     ]
     if night:
@@ -119,13 +124,13 @@ def unit_columns(period: str) -> list:
             ("camera", "Caméra", 3.0, "Nom de la caméra."),
             ("observation_h", "Observation (h)", 2.8, "Heures pendant lesquelles la caméra "
              "surveillait (position Enregistrement, analyse active), de midi à midi. Vide : inconnu "
-             "(données antérieures à la version 5)."),
+             "(aucun historique disponible)."),
             ("observation_active_h", "Observation de nuit (h)", 3.6, "Part de l'observation située "
              "entre le coucher et le lever du soleil."),
             ("passages", "Passages", 2.2, "Nombre de passages retenus cette nuit-là ; une "
              "présence enregistrée en plusieurs morceaux (suites) compte pour un."),
             ("passages_par_heure", "Passages par heure", 3.2, "Passages divisés par les heures "
-             "d'observation (vide si moins d'un quart d'heure d'observation). C'est le chiffre "
+             "d'observation (vide si couverture partielle ou moins d'un quart d'heure d'observation). C'est le chiffre "
              "comparable d'une nuit à l'autre."),
             ("especes", "Espèces", 6.0, "Nombre de passages par espèce marquée."),
             ("premier_passage", "Premier passage", 2.8, "Heure locale du premier passage."),
@@ -154,13 +159,13 @@ def unit_columns(period: str) -> list:
         ("camera", "Caméra", 3.0, "Nom de la caméra."),
         ("observation_h", "Observation (h)", 2.8, "Heures pendant lesquelles la caméra surveillait "
          "(position Enregistrement, analyse active), de minuit à minuit. Vide : inconnu "
-         "(données antérieures à la version 5)."),
+         "(aucun historique disponible)."),
         ("observation_active_h", "Observation de jour (h)", 3.6, "Part de l'observation située "
          "entre le lever et le coucher du soleil."),
         ("passages", "Passages", 2.2, "Nombre de passages retenus ce jour-là ; une "
          "présence enregistrée en plusieurs morceaux (suites) compte pour un."),
         ("passages_par_heure", "Passages par heure", 3.2, "Passages divisés par les heures "
-         "d'observation (vide si moins d'un quart d'heure d'observation). C'est le chiffre "
+         "d'observation (vide si couverture partielle ou moins d'un quart d'heure d'observation). C'est le chiffre "
          "comparable d'un jour à l'autre."),
         ("especes", "Espèces", 6.0, "Nombre de passages par espèce marquée."),
         ("premier_passage", "Premier passage", 2.8, "Heure locale du premier passage."),
@@ -183,21 +188,23 @@ def unit_columns(period: str) -> list:
     ]
 
 
-def night_noon(ts: float) -> dt.datetime:
-    """Midi local qui ouvre la « nuit » contenant l'instant ts."""
-    local = dt.datetime.fromtimestamp(ts)
-    day = local.date() if local.hour >= 12 else local.date() - dt.timedelta(days=1)
-    return dt.datetime(day.year, day.month, day.day, 12)
+@dataclass(frozen=True)
+class Site:
+    id: int
+    start: float
+    name: str
+    lat: float | None
+    lon: float | None
+    zone: ZoneInfo | None
 
 
-def day_start(ts: float) -> dt.datetime:
-    """Minuit local qui ouvre le jour contenant l'instant ts."""
-    d = dt.datetime.fromtimestamp(ts).date()
-    return dt.datetime(d.year, d.month, d.day)
+def server_timezone():
+    zone = os.environ.get("TZ", "").lstrip(":") or os.path.realpath("/etc/localtime")
+    return zone.split("/zoneinfo/")[-1] if not zone.startswith("/") or "/zoneinfo/" in zone else ""
 
 
-def _local_time(ts):
-    return dt.datetime.fromtimestamp(ts).time().replace(microsecond=0) if ts else None
+def _local_time(ts, zone):
+    return dt.datetime.fromtimestamp(ts, zone).time().replace(microsecond=0) if ts else None
 
 
 def _round(value, digits=1):
@@ -212,7 +219,6 @@ class Stats(threading.Thread):
         super().__init__(daemon=True, name="stats")
         self.storage = storage
         self.settings = settings
-        self.detectors = detectors
         self.names = camera_names
         site = site or {}
         self.lat, self.lon = site.get("latitude"), site.get("longitude")
@@ -230,53 +236,84 @@ class Stats(threading.Thread):
             period = "day"
         self.period = period
         self.species = species                 # SpeciesStore : noms des espèces
-        self._open = {}                       # caméra -> ligne d'observation en cours
+        self.surveillance = Surveillance(storage, detectors)
         self._snapshots = {cid: settings.get(cid) for cid in detectors}
         sql = storage._sql
-        sql("""CREATE TABLE IF NOT EXISTS observation (
-                 id INTEGER PRIMARY KEY AUTOINCREMENT, camera TEXT NOT NULL,
-                 start REAL NOT NULL, end REAL NOT NULL)""")
-        sql("CREATE INDEX IF NOT EXISTS observation_start ON observation(start)")
-        sql("""CREATE TABLE IF NOT EXISTS weather (
-                 hour INTEGER PRIMARY KEY, temp REAL, humidity REAL, precip REAL,
-                 cloud REAL, wind REAL)""")
         sql("CREATE TABLE IF NOT EXISTS settings_log (ts REAL NOT NULL, camera TEXT NOT NULL, changes TEXT NOT NULL)")
-        sql("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)")
+        zone = site.get("timezone") or server_timezone()
+        if zone:
+            ZoneInfo(zone)  # vérifier avant de modifier l'historique
+        name = str(site.get("name") or "Site")
+        coords = (self.lat, self.lon) if self.has_site else (None, None)
+        config = (name, *coords, zone)
+        rows = sql("SELECT * FROM sites ORDER BY id", fetch=True)
+        if not rows or rows[-1][2:] != config:
+            sql("INSERT INTO sites(start,name,latitude,longitude,timezone) VALUES (?,?,?,?,?)",
+                (time.time(), *config))
+            rows = sql("SELECT * FROM sites ORDER BY id", fetch=True)
+        self.sites = [Site(*r[:-1], ZoneInfo(r[-1]) if r[-1] else None) for r in rows]
+        self.site = self.sites[-1]
         settings.subscribe(self._on_settings)
 
+    def site_at(self, ts):
+        # Avant la migration, seul le premier site configuré est disponible.
+        return next((site for site in reversed(self.sites) if site.start <= ts), self.sites[0])
+
+    def boundary(self, day, hour):
+        """Borne locale du filtre, avec le fuseau en vigueur à cette date."""
+        for site in reversed(self.sites):
+            ts = dt.datetime.combine(day, dt.time(hour), tzinfo=site.zone).timestamp()
+            if ts >= site.start:
+                break
+        return ts
+
+    def start(self):
+        self.surveillance.start()
+        super().start()
+
     # ---------------------------------------------------------------- outils
+    def _meta_key(self, key):
+        # Le premier site reprend les clés de la version 6.5.
+        if key.startswith("weather_") and self.site.id != 1:
+            return f"{key}:{self.site.id}"
+        return key
+
     def _meta(self, key, default=None):
+        key = self._meta_key(key)
         rows = self.storage._sql("SELECT value FROM meta WHERE key=?", (key,), fetch=True)
         return rows[0][0] if rows else default
 
     def _set_meta(self, key, value):
+        key = self._meta_key(key)
         self.storage._sql("INSERT OR REPLACE INTO meta VALUES (?,?)", (key, str(value)))
 
     # ----------------------------------------------------------- observation
-    def _track(self):
-        now = time.time()
-        for cid, det in self.detectors.items():
-            active = (self.settings.get(cid)["mode"] == "record"
-                      and det.status()["state"] == "running")
-            if active and cid in self._open:
-                self.storage._sql("UPDATE observation SET end=? WHERE id=?", (now, self._open[cid]))
-            elif active:
-                self.storage._sql("INSERT INTO observation (camera, start, end) VALUES (?,?,?)",
-                                  (cid, now, now))
-                self._open[cid] = self.storage._sql(
-                    "SELECT MAX(id) FROM observation WHERE camera=?", (cid,), fetch=True)[0][0]
-            else:
-                self._open.pop(cid, None)
+    def coverage(self, camera, a, b):
+        """Durée surveillée connue et qualité de la couverture sur [a, b[."""
+        # Une seule lecture pour éviter de chevaucher un changement d’état.
+        rows = self.storage._sql("""
+            SELECT start,end,0 FROM observation WHERE camera=? AND end>? AND start<?
+            UNION ALL
+            SELECT start,end,1 FROM camera_state WHERE camera=? AND end>? AND start<?
+            ORDER BY start""", (camera, a, b) * 2, fetch=True)
 
-    def _observed(self, camera: str, a: float, b: float):
-        """Secondes d'observation de la caméra dans [a, b] ; None si aucune donnée."""
-        rows = self.storage._sql(
-            "SELECT start, end FROM observation WHERE camera=? AND end>? AND start<?",
-            (camera, a, b), fetch=True)
-        if not rows:
-            known = self.storage._sql("SELECT MIN(start) FROM observation", fetch=True)[0][0]
-            return None if known is None or known > b else 0.0
-        return sum(max(0.0, min(e, b) - max(s, a)) for s, e in rows)
+        def duration(rows):
+            total, cursor = 0., a
+            for start, end in rows:
+                total += max(0., min(end, b) - max(cursor, start))
+                cursor = max(cursor, end)
+            return total
+
+        observations = [(s, e) for s, e, state in rows if not state]
+        states = [(s, e) for s, e, state in rows if state]
+        seconds = duration(observations)
+        if not states:
+            return (seconds, "historique") if observations else (None, "inconnue")
+        covered = duration(states)
+        return seconds, "complète" if covered >= b - a - 1e-6 else "partielle"
+
+    def _observed(self, camera, a, b):
+        return self.coverage(camera, a, b)[0]
 
     # --------------------------------------------------- historique réglages
     def _on_settings(self, cid: str):
@@ -308,6 +345,17 @@ class Stats(threading.Thread):
         pour que la série reste homogène."""
         same_model = self._meta("weather_model", "best_match") == self.weather_model
         past = 3 if self._meta("weather_backfill") and same_model else 92
+        # Vérifier les trous anciens au plus une fois par jour UTC.
+        today = int(time.time() // 86400)
+        check = self._meta("weather_check") != str(today)
+        if check and past == 3:
+            begin, end = (today - 92) * 86400, (today - 3) * 86400
+            count = self.storage._sql("""SELECT COUNT(*) FROM weather
+                WHERE site=? AND hour>=? AND hour<? AND temp IS NOT NULL AND humidity IS NOT NULL
+                AND precip IS NOT NULL AND cloud IS NOT NULL AND wind IS NOT NULL""",
+                (self.site.id, begin, end), fetch=True)[0][0]
+            if count < (end - begin) // 3600:
+                past = 92
         lat, lon = self.sent_coordinates()
         query = urllib.parse.urlencode({
             # Coordonnées arrondies au centième de degré (environ 1 km) :
@@ -322,7 +370,9 @@ class Stats(threading.Thread):
                                      headers={"User-Agent": "rtsp-web (mouse-watch)"})
         with urllib.request.urlopen(req, timeout=30) as resp:
             data = json.load(resp)
-        self.store_weather(data)
+        if not self.store_weather(data):
+            raise ValueError("aucune donnée météo exploitable")
+        self._set_meta("weather_check", today)
         self._set_meta("weather_backfill", 1)
         self._set_meta("weather_model", self.weather_model)
         self._set_meta("weather_last", time.time())
@@ -343,25 +393,26 @@ class Stats(threading.Thread):
                 if key.startswith(name + "_"):
                     return values
             return [None] * len(hourly["time"])
-        count = 0
+        columns = [column(name) for name in WEATHER_VARS]
+        if any(len(values) != len(hourly["time"]) for values in columns):
+            raise ValueError("série météo de longueur incohérente")
+        rows = []
         for i, hour in enumerate(hourly["time"]):
             if hour > now:                     # prévisions : non conservées
                 continue
-            values = [column(name)[i] for name in WEATHER_VARS]
+            values = [series[i] for series in columns]
             if all(v is None for v in values):
                 continue
-            temp, humidity, precip, cloud, wind = values
-            self.storage._sql("INSERT OR REPLACE INTO weather VALUES (?,?,?,?,?,?)",
-                              (int(hour), temp, humidity, precip, cloud, wind))
-            count += 1
-        return count
+            rows.append((int(hour), *values, self.site.id, self.weather_model))
+        return self.storage.save_weather(rows)
 
     def _weather_at(self, ts: float) -> dict:
         """Météo de l'heure du passage. Les précipitations d'Open-Meteo sont le
         cumul de l'heure précédant chaque horodatage : on lit donc l'heure suivante."""
         hour = int(ts // 3600) * 3600
         rows = dict((r[0], r) for r in self.storage._sql(
-            "SELECT * FROM weather WHERE hour IN (?,?)", (hour, hour + 3600), fetch=True))
+            "SELECT * FROM weather WHERE site=? AND hour IN (?,?)",
+            (self.site_at(ts).id, hour, hour + 3600), fetch=True))
         cur, nxt = rows.get(hour), rows.get(hour + 3600)
         return {"temperature": _round(cur[1]) if cur else None,
                 "humidite": _round(cur[2], 0) if cur else None,
@@ -370,14 +421,17 @@ class Stats(threading.Thread):
                 "vent": _round(cur[5]) if cur else None}
 
     def _weather_between(self, a: float, b: float) -> dict:
-        rows = self.storage._sql("SELECT * FROM weather WHERE hour>=? AND hour<=?",
-                                 (int(a // 3600) * 3600, int(b // 3600) * 3600 + 3600), fetch=True)
+        first, end = math.floor(a / 3600) * 3600, math.ceil(b / 3600) * 3600
+        rows = self.storage._sql("SELECT * FROM weather WHERE site=? AND hour>=? AND hour<=? ORDER BY hour",
+                                 (self.site_at(a).id, first, end), fetch=True)
         if not rows:
             return {"temp_min": None, "temp_max": None, "temp_moy": None, "pluie": None,
                     "nuages": None, "vent": None}
-        col = lambda i: [r[i] for r in rows if r[i] is not None]
+        col = lambda i: [r[i] for r in rows if r[0] < end and r[i] is not None]
         mean = lambda v: sum(v) / len(v) if v else None
-        rain = [r[3] for r in rows[1:] if r[3] is not None]     # cumuls des heures de la nuit
+        rain = [r[3] for r in rows if r[0] > a and r[3] is not None]     # cumuls des heures de la nuit
+        if len(rain) != (end - first) // 3600:
+            rain = []
         return {"temp_min": _round(min(col(1), default=None)),
                 "temp_max": _round(max(col(1), default=None)), "temp_moy": _round(mean(col(1))),
                 "pluie": _round(sum(rain)) if rain else None,
@@ -389,23 +443,34 @@ class Stats(threading.Thread):
         return "nuit" if self.period == "night" else "jour"
 
     def passage_columns(self) -> list:
-        return passage_columns(self.period)
+        return passage_columns(self.period) + [
+            ("site", "Site", 3., "Site à la date du passage. Avant la 6.6, premier site configuré présumé."),
+            ("decalage_utc", "Décalage UTC", 3., "Décalage de l’heure locale du site, au format ±HH:MM."),
+        ]
 
     def unit_columns(self) -> list:
-        return unit_columns(self.period)
+        return unit_columns(self.period) + [
+            ("site", "Site", 3., "Une ligne par site en cas de déplacement en cours de période."),
+            ("couverture", "Couverture", 3., "Complète si tous les états sont connus, même à l’arrêt. "
+             "Partielle si des intervalles manquent, inconnue sans relevé, historique pour les anciens "
+             "relevés approximatifs. Les durées portent sur les seuls intervalles connus."),
+        ]
 
     def _unit_start(self, ts: float) -> dt.datetime:
-        return night_noon(ts) if self.period == "night" else day_start(ts)
+        local = dt.datetime.fromtimestamp(ts, self.site_at(ts).zone)
+        hour = 12 if self.period == "night" else 0
+        date = local.date() - dt.timedelta(days=int(local.hour < hour))
+        return dt.datetime.combine(date, dt.time(hour), tzinfo=local.tzinfo)
 
-    def _unit_sun(self, start: dt.datetime) -> dict:
+    def _unit_sun(self, start: dt.datetime, site: Site) -> dict:
         """Début et fin de la période d'activité (coucher/lever ou lever/coucher)
         de l'unité qui commence à `start`, plus les repères lunaires de la nuit."""
-        if not self.has_site:
+        if site.lat is None:
             return {}
         if self.period == "night":
-            n = astro.night(start.timestamp(), self.lat, self.lon)
+            n = astro.night(start.timestamp(), site.lat, site.lon)
             return {"begin": n["sunset"], "end": n["sunrise"], "moon": n}
-        d = astro.day(start.timestamp(), self.lat, self.lon)
+        d = astro.day(start.timestamp(), site.lat, site.lon)
         return {"begin": d["sunrise"], "end": d["sunset"]}
 
     def _species_names(self) -> dict:
@@ -443,9 +508,12 @@ class Stats(threading.Thread):
         night = self.period == "night"
         for ev in self._events(since, until, camera, species):
             ts = ev["start"]
-            local = dt.datetime.fromtimestamp(ts)
+            site = self.site_at(ts)
+            local = dt.datetime.fromtimestamp(ts, site.zone)
+            offset = local.astimezone().strftime("%z") if site.zone is None else local.strftime("%z")
             ai, sp = ev["ai"], ev["species"]
             row = {
+                "site": site.name, "decalage_utc": offset[:3] + ":" + offset[3:],
                 "date": local.date(), "heure": local.time().replace(microsecond=0),
                 "camera": self.names.get(ev["camera"], ev["camera"]),
                 "espece": names.get(ev["tag"], ev["tag"]),
@@ -465,18 +533,18 @@ class Stats(threading.Thread):
                 "id": ev["id"],
             }
             if night:
-                row["nuit"] = night_noon(ts).date()
-            if self.has_site:
-                start = self._unit_start(ts)
-                if start not in units:
-                    units[start] = self._unit_sun(start)
-                sun = units[start]
+                row["nuit"] = self._unit_start(ts).date()
+            if site.lat is not None:
+                key = (self._unit_start(ts), site)
+                if key not in units:
+                    units[key] = self._unit_sun(*key)
+                sun = units[key]
                 rel_begin = _round((ts - sun["begin"]) / 3600, 2) if sun["begin"] else None
                 rel_end = _round((sun["end"] - ts) / 3600, 2) if sun["end"] else None
-                moon_alt = astro.moon_altitude(ts, self.lat, self.lon)
+                moon_alt = astro.moon_altitude(ts, site.lat, site.lon)
                 row.update({
-                    "periode": astro.period(ts, self.lat, self.lon),
-                    "soleil_hauteur": _round(astro.sun_altitude(ts, self.lat, self.lon)),
+                    "periode": astro.period(ts, site.lat, site.lon),
+                    "soleil_hauteur": _round(astro.sun_altitude(ts, site.lat, site.lon)),
                     "lune_eclairement": _round(astro.moon_illumination(ts), 0),
                     "lune_hauteur": _round(moon_alt),
                     "lune_visible": "oui" if moon_alt > 0 else "non",
@@ -494,11 +562,13 @@ class Stats(threading.Thread):
         events = self._events(since, until, camera, species)
         names = self._species_names()
         cameras = [camera] if camera else list(self.names)
-        first = self.storage._sql("SELECT MIN(start) FROM observation", fetch=True)[0][0]
-        known = [t for t in (first, events[0]["start"] if events else None) if t]
+        first = self.storage._sql("""SELECT min(t) FROM (
+            SELECT min(start) t FROM observation UNION ALL SELECT min(start) FROM camera_state
+        )""", fetch=True)[0][0]
+        known = [t for t in (first, events[0]["start"] if events else None) if t is not None]
         if not known:
             return []
-        start = self._unit_start(max(min(known), since or 0))
+        cursor = max(min(known), since or 0)
         last = min(until or time.time(), time.time())
         by_unit, chains = {}, set()
         for ev in events:
@@ -507,48 +577,56 @@ class Stats(threading.Thread):
             if chain in chains:
                 continue
             chains.add(chain)
-            by_unit.setdefault((self._unit_start(ev["start"]), ev["camera"]), []).append(ev)
+            ts = ev["start"]
+            key = self.site_at(ts).id, self._unit_start(ts), ev["camera"]
+            by_unit.setdefault(key, []).append(ev)
 
         rows = []
-        while start.timestamp() <= last:
+        while cursor < last:
+            site = self.site_at(cursor)
+            start = self._unit_start(cursor)
             nxt = start + dt.timedelta(days=1)
-            if self.period == "day":
-                nxt = dt.datetime(nxt.year, nxt.month, nxt.day)     # minuit, même au changement d'heure
-            a, b = start.timestamp(), nxt.timestamp()
-            sun = self._unit_sun(start)
+            change = next((s.start for s in self.sites[1:] if s.start > cursor), last)
+            a = max(start.timestamp(), site.start if site.id != 1 else 0, since or 0)
+            b = min(nxt.timestamp(), change, last)
+            sun = self._unit_sun(start, site)
             begin, end = sun.get("begin"), sun.get("end")
-            meteo = self._weather_between(begin, end) if begin and end else {}
+            left, right = (max(begin, a), min(end, b)) if begin and end else (0, 0)
+            meteo = self._weather_between(left, right) if left < right else {}
             for cid in cameras:
-                evs = by_unit.get((start, cid), [])
+                evs = by_unit.get((site.id, start, cid), [])
                 times = [e["start"] for e in evs]
-                observed = self._observed(cid, a, b)
-                if not times and not observed:
+                observed, coverage = self.coverage(cid, a, b)
+                if not times and observed is None:
                     continue                      # ni passage ni observation : non listé
                 hours = observed / 3600 if observed is not None else None
+                rate = None
+                if hours and hours >= MIN_OBSERVATION_H and coverage != "partielle":
+                    rate = _round(len(times) / hours, 2)
                 counts = {}
                 for e in evs:
                     label = names.get(e["tag"], e["tag"])
                     counts[label] = counts.get(label, 0) + 1
                 row = {
                     self.unit_name: start.date(), "camera": self.names.get(cid, cid),
+                    "site": site.name, "couverture": coverage,
                     "observation_h": _round(hours, 2),
-                    "passages": len(times),
-                    "passages_par_heure": _round(len(times) / hours, 2)
-                                          if hours and hours >= MIN_OBSERVATION_H else None,
+                    "passages": len(times) if times or observed else None,
+                    "passages_par_heure": rate,
                     "especes": " ; ".join(f"{k} : {v}" for k, v in
                                           sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))),
-                    "premier_passage": _local_time(times[0]) if times else None,
-                    "dernier_passage": _local_time(times[-1]) if times else None,
+                    "premier_passage": _local_time(times[0], site.zone) if times else None,
+                    "dernier_passage": _local_time(times[-1], site.zone) if times else None,
                     "reglages_modifies": "oui" if self._detection_changed(cid, a, b) else "non",
                 }
                 if begin and end:
-                    active = self._observed(cid, begin, end)
+                    active = self._observed(cid, left, right) if left < right else None
                     row.update({
                         "observation_active_h": _round(active / 3600, 2) if active is not None else None,
                         "premier_relatif_h": _round((times[0] - begin) / 3600, 2) if times else None,
                         "dernier_relatif_h": _round((end - times[-1]) / 3600, 2) if times else None,
-                        "coucher": _local_time(begin if self.period == "night" else end),
-                        "lever": _local_time(end if self.period == "night" else begin),
+                        "coucher": _local_time(begin if self.period == "night" else end, site.zone),
+                        "lever": _local_time(end if self.period == "night" else begin, site.zone),
                         "duree_active_h": _round((end - begin) / 3600, 2),
                     })
                     moon = sun.get("moon")
@@ -559,20 +637,21 @@ class Stats(threading.Thread):
                         })
                 row.update(meteo)
                 rows.append(row)
-            start = nxt
+            cursor = b
         return rows
 
     # ------------------------------------------------------------------- état
     def status(self) -> dict:
         last = self._meta("weather_last")
         grid = self._meta("weather_grid")
-        until = self.storage._sql("SELECT MAX(hour) FROM weather", fetch=True)[0][0]
+        until = self.storage._sql("SELECT MAX(hour) FROM weather WHERE site=?", (self.site.id,), fetch=True)[0][0]
         coords = None
         if self.has_site:
             sent = self.sent_coordinates()
             coords = {"latitude": self.lat, "longitude": self.lon,
                       "sent_latitude": sent[0], "sent_longitude": sent[1]}
         return {
+            "site_name": self.site.name, "timezone": str(self.site.zone or "serveur"),
             "site": self.has_site,
             "coordinates": coords,
             "weather": {"enabled": self.weather_enabled,
@@ -589,8 +668,9 @@ class Stats(threading.Thread):
     def _daily_export(self):
         """Copie quotidienne des données en CSV dans <NAS>/statistiques/."""
         import export                          # import tardif : évite une boucle d'imports
-        today = dt.date.today().isoformat()
-        if (not self.storage.nas_dir or dt.datetime.now().hour < EXPORT_HOUR
+        now = dt.datetime.now(self.site.zone)
+        today = now.date().isoformat()
+        if (not self.storage.nas_dir or now.hour < EXPORT_HOUR
                 or self._meta("nas_export_day") == today):
             return
         files = export.csv_files(self)
@@ -601,16 +681,12 @@ class Stats(threading.Thread):
     def run(self):
         next_weather = 0.0
         while True:
-            try:
-                self._track()
-            except Exception:                  # noqa: BLE001
-                log.exception("relevé d'observation impossible")
             if self.weather_enabled and time.time() >= next_weather:
                 try:
                     self.fetch_weather()
                     self.weather_error = ""
                     next_weather = time.time() + WEATHER_INTERVAL
-                except (urllib.error.URLError, OSError, KeyError, ValueError) as exc:
+                except (urllib.error.URLError, OSError, KeyError, ValueError, TypeError) as exc:
                     self.weather_error = f"météo indisponible : {exc}"
                     log.warning("%s", self.weather_error)
                     next_weather = time.time() + 1800      # nouvel essai dans 30 min

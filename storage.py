@@ -82,6 +82,7 @@ class Storage(threading.Thread):
             self._db.execute("ALTER TABLE events ADD COLUMN continues TEXT NOT NULL DEFAULT ''")
         self._db.execute("CREATE INDEX IF NOT EXISTS events_continues ON events(continues)")
         self._migrate_species()
+        self._migrate_activity()
         # Extraits ou analyses en cours lors d'un arrêt : perdus, la photo reste
         self._db.execute("UPDATE events SET clip_state='failed' WHERE clip_state='pending'")
         self._db.execute("UPDATE events SET ai_state='failed' WHERE ai_state='pending'")
@@ -94,6 +95,66 @@ class Storage(threading.Thread):
         self._status_lock = threading.Lock()
         self._status = {"state": "disabled" if not self.nas_dir else "checking",
                         "message": "", "checked": 0, "last_copy": 0}
+
+    def _migrate_activity(self):
+        """6.6 : la première configuration reprend la météo historique (site 1)."""
+        db = self._db
+        db.execute("""CREATE TABLE IF NOT EXISTS observation (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, camera TEXT NOT NULL,
+            start REAL NOT NULL, end REAL NOT NULL)""")
+        db.execute("CREATE INDEX IF NOT EXISTS obs_camera ON observation(camera,start)")
+        db.execute("""CREATE TABLE IF NOT EXISTS camera_state (
+            id INTEGER PRIMARY KEY, camera TEXT NOT NULL, state TEXT NOT NULL,
+            start REAL NOT NULL, end REAL NOT NULL)""")
+        db.execute("CREATE INDEX IF NOT EXISTS state_camera ON camera_state(camera,start)")
+        db.execute("""CREATE TABLE IF NOT EXISTS sites (
+            id INTEGER PRIMARY KEY, start REAL NOT NULL, name TEXT NOT NULL,
+            latitude REAL, longitude REAL, timezone TEXT NOT NULL)""")
+        db.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)")
+        columns = {r[1] for r in db.execute("PRAGMA table_info(weather)")}
+        with db:
+            if columns and "site" not in columns:
+                if not db.in_transaction:
+                    db.execute("BEGIN")
+                db.execute("ALTER TABLE weather RENAME TO weather_legacy")
+            db.execute("""CREATE TABLE IF NOT EXISTS weather (
+                hour INTEGER, temp REAL, humidity REAL, precip REAL, cloud REAL,
+                wind REAL, site INTEGER NOT NULL, model TEXT NOT NULL,
+                PRIMARY KEY(site,hour))""")
+            if columns and "site" not in columns:
+                db.execute("""INSERT INTO weather SELECT *, 1, 'historique'
+                              FROM weather_legacy""")
+                db.execute("DROP TABLE weather_legacy")
+
+    def save_weather(self, rows):
+        """Conserver les valeurs connues si la réponse du même modèle est partielle."""
+        with self._db_lock, self._db as db:
+            return db.executemany("""INSERT INTO weather VALUES (?,?,?,?,?,?,?,?)
+                ON CONFLICT(site,hour) DO UPDATE SET
+                temp=coalesce(excluded.temp,temp), humidity=coalesce(excluded.humidity,humidity),
+                precip=coalesce(excluded.precip,precip), cloud=coalesce(excluded.cloud,cloud),
+                wind=coalesce(excluded.wind,wind), model=excluded.model
+                WHERE model=excluded.model OR
+                (excluded.temp IS NOT NULL AND excluded.humidity IS NOT NULL AND
+                 excluded.precip IS NOT NULL AND excluded.cloud IS NOT NULL AND excluded.wind IS NOT NULL)""", rows).rowcount
+
+    def save_state(self, camera, state, ts, ids, extend):
+        """Met à jour les deux historiques dans la même transaction."""
+        with self._db_lock, self._db as db:
+            if ids:
+                status, observation = ids
+                db.execute("UPDATE camera_state SET end=? WHERE id=?", (ts, status))
+                if observation:
+                    db.execute("UPDATE observation SET end=? WHERE id=?", (ts, observation))
+                if extend:
+                    return ids
+            status = db.execute("INSERT INTO camera_state(camera,state,start,end) VALUES (?,?,?,?)",
+                                (camera, state, ts, ts)).lastrowid
+            observation = None
+            if state == "record":
+                observation = db.execute("INSERT INTO observation(camera,start,end) VALUES (?,?,?)",
+                                         (camera, ts, ts)).lastrowid
+            return status, observation
 
     def _migrate_species(self):
         """Version 6.2 : noms latin et anglais dans la table des espèces (créée

@@ -36,6 +36,9 @@ video:
 # (environ 1 km) suffit : inutile d'indiquer l'emplacement exact du terrain.
 # Sans cette section, les colonnes soleil, lune et météo des exports restent vides.
 site:
+  # Le nom, les coordonnées et le fuseau sont historisés à chaque changement.
+  # name: "Jardin"              # par défaut « Site »
+  # timezone: "Europe/Paris"    # par défaut le fuseau du serveur
   latitude: 47.50
   longitude: -2.00
 

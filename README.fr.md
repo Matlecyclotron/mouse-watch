@@ -58,8 +58,8 @@ Raspberry Pi + caméra          Serveur Debian                                  
 ## Installation ou mise à jour (Debian 12 ou 13)
 
 ```bash
-curl -L -o mouse-watch-6.5.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.5.0.tar.gz
-tar xzf mouse-watch-6.5.0.tar.gz && cd mouse-watch-6.5.0
+curl -L -o mouse-watch-6.6.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.6.0.tar.gz
+tar xzf mouse-watch-6.6.0.tar.gz && cd mouse-watch-6.6.0
 sudo ./install.sh            # ou : sudo ./install.sh --sans-ia
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -70,7 +70,7 @@ passez par Git sur le serveur, après `gh auth login` :
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v6.5.0
+cd mouse-watch && git checkout v6.6.0
 ```
 
 Ouvrez ensuite `http://<adresse-du-serveur>:8080/`.
@@ -147,6 +147,8 @@ video:
   buffer_minutes: 30                     # tampon de l'enregistrement continu
 
 site:
+  # name: "Jardin"
+  # timezone: "Europe/Paris"
   latitude: 47.50                        # au centième de degré : inutile d'être plus précis
   longitude: -2.00
 
@@ -396,6 +398,35 @@ par exemple `retenus=merle-noir`).
 Un passage mesure une activité, pas un nombre d'animaux : le même animal
 peut passer plusieurs fois, et l'entrée ne se distingue pas de la sortie.
 
+### Collecte à partir de la version 6.6
+
+Le journal de chaque caméra exclut les phases d’apprentissage et les suspensions
+de l’analyse. Après plus de trois secondes sans confirmation d’analyse, le suivi
+s’arrête à la dernière confirmation. Les changements sont enregistrés immédiatement
+et un point de reprise est écrit environ toutes les dix secondes. Après une panne,
+le temps entre le dernier relevé et le redémarrage reste inconnu.
+
+Dans les exports, *Couverture* décrit la connaissance de l’état de la caméra.
+Une couverture complète peut inclure un arrêt connu (zéro heure, passages vides).
+Une durée positive sans passage donne zéro passage. Une couverture partielle
+conserve la durée connue et les passages, avec un taux vide. Sans historique,
+la durée reste vide. Les anciens relevés sont marqués *historique* et gardent
+leur précision d’origine.
+
+Les clés facultatives `site.name` (par défaut « Site ») et `site.timezone`
+(par défaut le fuseau du serveur, exemple `Europe/Paris`) s’appliquent aux
+exports. Le décalage UTC distingue les heures locales répétées. Modifier le nom,
+le fuseau ou les coordonnées crée une nouvelle période au redémarrage. Une
+journée ou nuit à cheval sur deux sites donne deux lignes. Vérifiez le site avant
+la première mise à jour, les données antérieures lui seront attribuées par
+hypothèse. Les déplacements passés ne peuvent pas être reconstitués.
+
+La météo du site courant est actualisée toutes les six heures. Un contrôle
+quotidien recherche les lacunes sur les 92 derniers jours. La pluie associée
+à 8 h couvre 8 h à 9 h et provient du cumul horodaté 9 h. Un cumul incomplet
+reste vide. La migration SQLite est automatique. Sauvegardez `events.db`
+service arrêté avant mise à jour pour permettre un retour à la version précédente.
+
 ## Régler la détection
 
 1. Dans **Réglages**, tracez la zone à surveiller (le sol où les oiseaux se
@@ -501,6 +532,7 @@ curl http://localhost:8080/healthz
 | `storage.py` | photos : écriture locale, copie vers le NAS, index SQLite |
 | `settings.py` | réglages de l'interface (`settings.json`) |
 | `recording.py` | extraits vidéo, tirés de l'enregistrement continu de MediaMTX |
+| `surveillance.py` | journal des états par caméra |
 | `stats.py` | périodes d'observation, météo, tableaux de données d'activité |
 | `astro.py` | soleil et lune, calculés localement |
 | `export.py` | export ODS (LibreOffice) et CSV |

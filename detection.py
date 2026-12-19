@@ -65,7 +65,9 @@ class Detector(threading.Thread):
         self.recorder = recorder
         self.analyzer = analyzer               # MegaDetector (ai.py), facultatif
         self._wake = threading.Event()
-        self._stop = threading.Event()
+        self.on_analysis = None
+        self._reported = None
+        self._stop_event = threading.Event()
         self._lock = threading.Lock()
         self.cap = None
         self.state = "off"
@@ -94,7 +96,7 @@ class Detector(threading.Thread):
             self._wake.set()
 
     def stop(self):
-        self._stop.set()
+        self._stop_event.set()
         self._wake.set()
 
     def status(self) -> dict:
@@ -130,11 +132,20 @@ class Detector(threading.Thread):
         ok, png = cv2.imencode(".png", rgba)
         return png.tobytes() if ok else None
 
+    def _report(self, state):
+        now = time.time()
+        if self.on_analysis and (self._reported != state or now - self._reported_at >= 1):
+            self.on_analysis(self.cid, state, now)
+            self._reported, self._reported_at = state, now
+
     def _set_state(self, state: str, error: str = ""):
         with self._lock:
             if state != self.state:
                 log.info("[%s] détection : %s", self.cid, state)
             self.state, self.error = state, error
+
+        if state != "running":
+            self._report(state)
 
     # ------------------------------------------------------------ lecture
     def _open(self):
@@ -163,7 +174,7 @@ class Detector(threading.Thread):
         backoff = 2
         last_analysis = 0.0
         fps_count, fps_since = 0, time.monotonic()
-        while not self._stop.is_set():
+        while not self._stop_event.is_set():
             cfg = self.settings.get(self.cid)
             if cfg["mode"] == "off":
                 self._release()
@@ -196,12 +207,15 @@ class Detector(threading.Thread):
                 continue                       # image lue mais pas décodée en couleur
             ok, frame = self.cap.retrieve()
             if not ok or frame is None:
+                self._report("error")
                 continue
             last_analysis = now
             self._set_state("running")
             try:
-                self._analyse(frame, cfg, now)
+                active = self._analyse(frame, cfg, now)
+                self._report(cfg["mode"] if active else "learning")
             except cv2.error as exc:
+                self._report("error")
                 log.exception("[%s] erreur d'analyse : %s", self.cid, exc)
 
             fps_count += 1
@@ -209,6 +223,7 @@ class Detector(threading.Thread):
                 with self._lock:
                     self.fps = fps_count / (now - fps_since)
                 fps_count, fps_since = 0, now
+        self._report("off")
         self._release()
 
     # ------------------------------------------------------------ analyse
@@ -289,6 +304,7 @@ class Detector(threading.Thread):
         contours = cv2.findContours(zone, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[-2]
         size = 100.0 * max((cv2.contourArea(c) for c in contours), default=0.0) / (aw * ah)
         self._track(frame, size, cfg, now)
+        return True
 
     def _track(self, frame, size: float, cfg: dict, now: float):
         wall = time.time()
