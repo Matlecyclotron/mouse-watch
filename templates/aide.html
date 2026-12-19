@@ -113,9 +113,12 @@
     <p>Le serveur note les heures d'observation, les passages, le soleil et la lune (calculés localement) et la météo horaire (Open-Meteo). Le bouton « Télécharger les données » de la page Passages produit un classeur LibreOffice (.ods) ou des fichiers CSV ; une copie CSV est écrite chaque matin dans le dossier <code>statistiques/</code> du NAS.</p>
     <dl class="help-dl">
       <dt><code>activity.period</code></dt><dd><code>day</code> (animaux diurnes, par défaut) : passages regroupés par jour, de minuit à minuit, et situés par rapport au lever et au coucher du soleil. <code>night</code> (animaux nocturnes) : regroupés par nuit, de midi à midi.</dd>
+      <dt>Surveillance</dt><dd>Seule l’analyse active en position Enregistrement compte. La colonne « Couverture » indique si l’état de la caméra est connu sur toute la période. Une interruption du journal laisse une durée incertaine et le taux reste vide. Les relevés antérieurs à la 6.6 sont approximatifs.</dd>
+      <dt><code>site.name</code></dt><dd>Nom du terrain (par défaut « Site »). Tout changement du nom, des coordonnées ou du fuseau ouvre une nouvelle période au redémarrage. Les données antérieures à la 6.6 sont attribuées au premier site configuré.</dd>
+      <dt><code>site.timezone</code></dt><dd>Fuseau des exports, par exemple <code>Europe/Paris</code>. Par défaut, celui du serveur. Le décalage UTC distingue les deux occurrences de l’heure d’hiver.</dd>
       <dt><code>site.latitude</code>, <code>site.longitude</code></dt><dd>Coordonnées du terrain, en degrés décimaux ; le centième suffit.</dd>
       <dt><code>weather.enabled</code></dt><dd>Récupération de la météo (<code>true</code> ou <code>false</code>). Seules les coordonnées arrondies à environ 1 km sont transmises.</dd>
-      <dt><code>weather.model</code></dt><dd><code>best_match</code> (sélection automatique, par défaut), <code>meteofrance_seamless</code>, <code>ecmwf_ifs025</code>… Un changement de modèle recharge les 92 derniers jours.</dd>
+      <dt><code>weather.model</code></dt><dd><code>best_match</code> (sélection automatique, par défaut), <code>meteofrance_seamless</code>, <code>ecmwf_ifs025</code>… Les données manquantes sont recherchées sur les 92 derniers jours du site courant, également rechargés en cas de changement de modèle.</dd>
     </dl>
     <p class="muted small" style="margin:0">Un passage mesure une activité, pas un nombre d'animaux : le même animal peut passer plusieurs fois.</p>
   </section>

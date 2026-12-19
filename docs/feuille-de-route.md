@@ -289,6 +289,28 @@ Essai du 6 décembre 2026 sur le Pi 3 (Debian 13, 64 bits, libcamera 0.8) : fais
 
 Constat annexe : de nuit, la caméra NoIR donne des images magenta (canal vert presque nul) ; en luminance seule, elles sont parfaitement lisibles. Piste possible : photos de nuit en noir et blanc (saturation à 0 sur le Pi, ou conversion sur le serveur).
 
+## Version 6.6 (livrée) — Fiabilité de la collecte
+
+Journal de surveillance par caméra, interruptions, couverture des relevés,
+historique des sites et fuseaux, météo par site avec rattrapage des lacunes.
+Les données antérieures sont rattachées au premier site par hypothèse.
+
+**Validation sur le serveur Debian le 19 décembre 2026.** Après la migration,
+SQLite a confirmé l’intégrité de la base. Le journal distingue la reconnexion,
+l’apprentissage du décor et la reprise de la surveillance. L’export ODS conserve
+les relevés météo et les passages dont le média a été supprimé. Les décomptes
+journaliers concordent avec les passages après regroupement des suites.
+La journée de migration est marquée partielle et son taux reste vide.
+
+**Suivi.** Vérifier la première journée entière sous 6.6 et la copie quotidienne
+sur le NAS. Relancer les tests locaux avec `python3 -m unittest discover -s tests`.
+
+## Versions 6.7 à 6.9 — Suivi des oiseaux et des rongeurs
+
+- 6.7 — Calculs d’activité, groupes d’espèces et feuille Heures.
+- 6.8 — Journées solaires et nuits du coucher au lever.
+- 6.9 — Validation croisée des exports, performances et documentation.
+
 ## Version 7 : page Statistiques
 
 Une fois quelques semaines de données réunies, une page de l'interface présente :
@@ -306,7 +328,7 @@ Les passages rapprochés peuvent être regroupés en « événements indépendan
 
 Ces idées ne sont pas planifiées ; l'architecture actuelle permet de les ajouter sans la refaire.
 
-**Historique daté des sites.** Aujourd'hui, changer les coordonnées dans `config.yaml` modifie rétroactivement le soleil et la lune de tous les passages (calculés à l'export) et la météo des trois derniers jours seulement, ce qui mélange deux lieux dans la série. Sans conséquence pour une simple correction de précision, c'est faux pour un vrai déplacement de la caméra. Mise en œuvre envisagée : une table des sites avec leur date de début ; chaque passage calculé avec le site en vigueur à sa date ; la météo enregistrée avec son lieu ; un changement de site déclenchant la récupération de la météo du nouveau lieu sans toucher aux heures de l'ancien ; l'historique affiché dans la carte « Données d'activité » des Réglages. D'ici là, exporter les données avant de déplacer la caméra.
+**Réglages du site.** Afficher la chronologie des sites dans la carte « Données d’activité ».
 
 **Commande de l'éclairage infrarouge.** Le Raspberry Pi allume et éteint le projecteur par un petit relais ou un transistor sur une broche GPIO, selon l'heure du coucher et du lever du soleil. L'application sait alors exactement quand la lumière change et suspend la détection quelques secondes, ce qui évite les fausses alertes des cellules crépusculaires qui clignotent au seuil.
 

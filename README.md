@@ -60,8 +60,8 @@ Raspberry Pi + camera          Debian server                                   B
 ## Installing or upgrading (Debian 12 or 13)
 
 ```bash
-curl -L -o mouse-watch-6.5.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.5.0.tar.gz
-tar xzf mouse-watch-6.5.0.tar.gz && cd mouse-watch-6.5.0
+curl -L -o mouse-watch-6.6.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.6.0.tar.gz
+tar xzf mouse-watch-6.6.0.tar.gz && cd mouse-watch-6.6.0
 sudo ./install.sh            # or: sudo ./install.sh --sans-ia (without AI)
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -72,7 +72,7 @@ Git on the server, after `gh auth login`:
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v6.5.0
+cd mouse-watch && git checkout v6.6.0
 ```
 
 Then open `http://<server-address>:8080/`.
@@ -144,6 +144,8 @@ video:
   buffer_minutes: 30                     # continuous recording buffer
 
 site:
+  # name: "Jardin"
+  # timezone: "Europe/Paris"
   latitude: 47.50                        # a hundredth of a degree is precise enough
   longitude: -2.00
 
@@ -388,6 +390,31 @@ the *Notice* sheet and `LISEZMOI.txt` describe them.
 A passage measures activity, not a number of animals: the same animal may
 pass several times, and entering cannot be told apart from leaving.
 
+### Data collection since 6.6
+
+Each camera logs state changes immediately and checkpoints about every ten seconds.
+Learning and suspended analysis are excluded. After more than three seconds without
+confirmation of active analysis, monitoring ends at the last confirmation. Time
+between the last checkpoint and a restart remains unknown.
+
+The *Couverture* column indicates how much of the camera state history is known.
+Complete coverage can include a known stop (zero hours, blank count). Positive
+monitoring time without events gives a zero count. Partial coverage keeps known
+durations and events with a blank rate. Unknown monitoring time stays blank.
+Older observations are marked *historique* and retain their original precision.
+
+Optional `site.name` (default “Site”) and `site.timezone` (server time zone by
+default, e.g. `Europe/Paris`) apply to exports. The UTC offset distinguishes
+repeated local hours. Changing the name, coordinates or time zone starts a new
+period on restart. A day or night spanning two sites produces two rows. Check
+the site before upgrading. Earlier data is assumed to belong to the first
+configured site because past moves cannot be reconstructed.
+
+Weather for the current site is refreshed every six hours. A daily check looks
+for gaps over the last 92 days. Rain for 08:00 covers 08:00–09:00 using the
+09:00 accumulation. Incomplete totals stay blank. SQLite migrates automatically.
+Back up `events.db` with the service stopped before upgrading to allow rollback.
+
 ## Tuning detection
 
 1. In *Réglages*, draw the zone to watch (the ground where birds land, a
@@ -491,6 +518,7 @@ curl http://localhost:8080/healthz
 | `storage.py` | photos: local write, copy to the NAS, SQLite index |
 | `settings.py` | interface settings (`settings.json`) |
 | `recording.py` | video clips, cut from MediaMTX continuous recording |
+| `surveillance.py` | camera state history |
 | `stats.py` | observation periods, weather, activity data tables |
 | `astro.py` | sun and moon, computed locally |
 | `export.py` | ODS (LibreOffice) and CSV export |

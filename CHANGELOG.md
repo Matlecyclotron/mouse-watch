@@ -1,5 +1,18 @@
 # Historique des versions
 
+## 6.6.0 — 2026-12-19
+
+- Journal de surveillance par caméra indépendant de la météo et du NAS.
+  Exclusion de l’apprentissage et des interruptions, points de reprise et
+  correction de l’arrêt des fils de détection.
+- Historique des sites et fuseau des exports. Les relevés antérieurs à la
+  migration sont attribués au premier site configuré.
+- Exports ODS et CSV enrichis du site, du décalage UTC des passages et de
+  la couverture des relevés. Les taux restent vides si la couverture est partielle.
+- Météo par site avec modèle enregistré, recherche quotidienne des lacunes
+  sur 92 jours et conservation des valeurs connues en cas de réponse partielle.
+- Migration SQLite automatique et tests de régression dans `tests/`.
+
 ## 6.5.0 — 2026-12-06
 
 Visionneuse réorganisée.
