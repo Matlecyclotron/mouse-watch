@@ -305,3 +305,25 @@ class SpeciesStore:
         if used:
             raise SpeciesError(f"espèce utilisée par {used} passage(s)")
         self.storage._sql("DELETE FROM species WHERE key=?", (key,))
+
+
+# Sous-groupe statistique du référentiel. Un mammifère inconnu ne devient
+# jamais un rongeur par son horaire ou par une suggestion de l’IA.
+RODENTS = {"souris", "ecureuil-roux", "campagnol-roussatre",
+           "campagnol-des-champs", "rat-surmulot", "lerot"}
+RODENT_NAMES = {part.casefold() for key, _, _, latin, _ in DEFAULT_SPECIES + REFERENCE_SPECIES
+                if key in RODENTS for part in split_names(latin)}
+
+
+def activity_groups(species):
+    groups = {}
+    for key, group, latin in species:
+        names = {name.casefold() for name in split_names(latin)}
+        if group == "oiseau":
+            groups[key] = "oiseaux"
+        elif group == "mammifere" and (key in RODENTS or (names and names <= RODENT_NAMES)):
+            groups[key] = "rongeurs"
+        else:
+            groups[key] = "autres"
+    groups[""] = "non_identifies"
+    return groups

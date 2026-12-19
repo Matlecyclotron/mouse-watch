@@ -305,9 +305,20 @@ La journée de migration est marquée partielle et son taux reste vide.
 **Suivi.** Vérifier la première journée entière sous 6.6 et la copie quotidienne
 sur le NAS. Relancer les tests locaux avec `python3 -m unittest discover -s tests`.
 
-## Versions 6.7 à 6.9 — Suivi des oiseaux et des rongeurs
+## Version 6.7 (à valider sur le serveur) — Activité horaire
 
-- 6.7 — Calculs d’activité, groupes d’espèces et feuille Heures.
+Le moteur calcule les durées réelles de jour, des deux crépuscules, de nuit
+profonde et avec lune levée. L’export Heures détaille les espèces, quatre
+groupes exclusifs, la météo et les taux pour 100 heures par caméra.
+
+**Essais locaux.** Vérification des transitions, des changements d’heure, des
+corrections de marquage, des suites à cheval sur minuit et des exports ODS et
+CSV. Relecture des 234 segments exportés le 19 décembre en 6.6, avec concordance
+des 233 présences sur les 31 journées. Les durées horaires nécessitent les
+intervalles SQLite du serveur. Vérifier également la copie NAS de `heures.csv`.
+
+## Versions 6.8 et 6.9 — Suivi des oiseaux et des rongeurs
+
 - 6.8 — Journées solaires et nuits du coucher au lever.
 - 6.9 — Validation croisée des exports, performances et documentation.
 

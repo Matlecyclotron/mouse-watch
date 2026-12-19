@@ -1,5 +1,18 @@
 # Historique des versions
 
+## 6.7.0 — 2026-12-19
+
+- Nouvelle feuille Heures, fichier `heures.csv` dans le ZIP et sur le NAS et
+  accès direct avec `/api/export.csv?table=heures`.
+- Durées réellement surveillées par phase solaire et avec lune levée,
+  météo horaire, groupes d’animaux et décomptes par espèce retenue.
+- Taux pour 100 heures dans Heures et dans la synthèse Jours ou Nuits.
+- Une présence fractionnée compte au début du premier segment, y compris
+  lorsque les filtres coupent la présence. Priorité aux corrections humaines.
+- Suppression du plafond de 100 000 événements pour les exports. Écriture
+  du XML du classeur ligne par ligne dans l’archive.
+- Aucune migration de la base ni modification de configuration depuis la 6.6.
+
 ## 6.6.0 — 2026-12-19
 
 - Journal de surveillance par caméra indépendant de la météo et du NAS.

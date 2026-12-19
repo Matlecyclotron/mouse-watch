@@ -58,8 +58,8 @@ Raspberry Pi + caméra          Serveur Debian                                  
 ## Installation ou mise à jour (Debian 12 ou 13)
 
 ```bash
-curl -L -o mouse-watch-6.6.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.6.0.tar.gz
-tar xzf mouse-watch-6.6.0.tar.gz && cd mouse-watch-6.6.0
+curl -L -o mouse-watch-6.7.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.7.0.tar.gz
+tar xzf mouse-watch-6.7.0.tar.gz && cd mouse-watch-6.7.0
 sudo ./install.sh            # ou : sudo ./install.sh --sans-ia
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -70,7 +70,7 @@ passez par Git sur le serveur, après `gh auth login` :
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v6.6.0
+cd mouse-watch && git checkout v6.7.0
 ```
 
 Ouvrez ensuite `http://<adresse-du-serveur>:8080/`.
@@ -379,10 +379,11 @@ utilisée par le modèle, et la date de la dernière mise à jour.
 Le bouton **Télécharger les données**, dans la page Passages, propose la
 période, la caméra, les passages retenus et le format :
 
-- **Tableur LibreOffice (.ods)** : un classeur à trois feuilles, *Passages*
+- **Tableur LibreOffice (.ods)** : un classeur à quatre feuilles, *Passages*
   (une ligne par passage, avec l'espèce et son nom latin, qui l'a indiquée,
   le verdict du détecteur et l'espèce proposée par l'identification avec sa
-  confiance), *Jours* ou *Nuits* (une ligne par jour ou par nuit, y compris
+  confiance), *Heures* (une ligne par heure et par caméra),
+  *Jours* ou *Nuits* (une ligne par jour ou par nuit, y compris
   sans passage, avec le nombre de passages par espèce, une présence en
   plusieurs morceaux comptant pour un) et *Notice*
   (signification de chaque colonne) ;
@@ -391,12 +392,40 @@ période, la caméra, les passages retenus et le format :
 Chaque matin, les données complètes sont aussi copiées en CSV dans le
 dossier `statistiques/` du NAS. Pour un script, une adresse directe existe :
 `http://<serveur>:8080/api/export.csv?table=passages&depuis=2026-11-01`
-(`table=jours` ou `table=nuits` pour l'autre tableau ; `jusqu`, `camera` et
+(`table=heures`, `table=jours` ou `table=nuits` pour les synthèses, `jusqu`, `camera` et
 `retenus` sont aussi acceptés : `tous`, `identifies` ou la clé d'une espèce,
 par exemple `retenus=merle-noir`).
 
 Un passage mesure une activité, pas un nombre d'animaux : le même animal
 peut passer plusieurs fois, et l'entrée ne se distingue pas de la sortie.
+
+### Activité horaire depuis la 6.7
+
+La feuille *Heures* et `heures.csv` couvrent chaque heure UTC jusqu’au moment
+de l’export, même sans détection. La date, l’heure locale et le décalage UTC
+distinguent les 23 ou 25 heures des changements d’heure en France. Un changement
+de site scinde la tranche. Le mode jour ou nuit détermine les bornes du filtre.
+
+Les secondes surveillées sont réparties entre jour (soleil à −0,833° ou plus),
+crépuscule du matin ou du soir et nuit profonde (sous −12°). Le temps avec lune
+levée est indépendant. Les hauteurs au milieu de la fenêtre servent de repère.
+Sans coordonnées, les colonnes astronomiques restent vides.
+
+Les groupes sont exclusifs. Oiseaux inclut les oiseaux indéterminés. Rongeurs
+inclut Souris, mulot, écureuil roux, campagnols du référentiel, rat surmulot et
+lérot, y compris les mammifères ajoutés avec ces noms latins. Les autres animaux
+marqués sont séparés des non identifiés. Chaque espèce retenue a une colonne
+`espece_<clé>`. Le marquage humain prime, puis le premier segment identifié.
+Une présence compte au premier segment même si une suite tombe dans une autre
+heure. Les synthèses sont recalculées à chaque export.
+
+Pour obtenir un taux par espèce, filtrez avec `retenus=souris` par exemple.
+Sur plusieurs heures, multipliez les passages cumulés par 100 et divisez par
+les heures surveillées cumulées. Incluez les zéros et écartez les fenêtres de
+couverture inconnue ou partielle. Pour une comparaison météo, écartez aussi les
+heures sans la variable étudiée. Une faible durée peut donner un taux élevé.
+Le taux pour 100 h est disponible dès que la durée est positive et la couverture
+complète ou historique. Le taux horaire de la synthèse conserve son seuil de 15 min.
 
 ### Collecte à partir de la version 6.6
 
@@ -533,6 +562,7 @@ curl http://localhost:8080/healthz
 | `settings.py` | réglages de l'interface (`settings.json`) |
 | `recording.py` | extraits vidéo, tirés de l'enregistrement continu de MediaMTX |
 | `surveillance.py` | journal des états par caméra |
+| `activity.py` | intervalles surveillés et synthèses horaires |
 | `stats.py` | périodes d'observation, météo, tableaux de données d'activité |
 | `astro.py` | soleil et lune, calculés localement |
 | `export.py` | export ODS (LibreOffice) et CSV |

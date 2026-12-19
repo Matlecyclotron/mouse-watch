@@ -60,8 +60,8 @@ Raspberry Pi + camera          Debian server                                   B
 ## Installing or upgrading (Debian 12 or 13)
 
 ```bash
-curl -L -o mouse-watch-6.6.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.6.0.tar.gz
-tar xzf mouse-watch-6.6.0.tar.gz && cd mouse-watch-6.6.0
+curl -L -o mouse-watch-6.7.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.7.0.tar.gz
+tar xzf mouse-watch-6.7.0.tar.gz && cd mouse-watch-6.7.0
 sudo ./install.sh            # or: sudo ./install.sh --sans-ia (without AI)
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -72,7 +72,7 @@ Git on the server, after `gh auth login`:
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v6.6.0
+cd mouse-watch && git checkout v6.7.0
 ```
 
 Then open `http://<server-address>:8080/`.
@@ -369,10 +369,11 @@ the model, and the date of the last update.
 The **Télécharger les données** (download data) button on the Passages page
 lets you choose the period, camera, passages to keep and format:
 
-- **LibreOffice spreadsheet (.ods)**: a workbook with three sheets,
+- **LibreOffice spreadsheet (.ods)**: a workbook with four sheets,
   *Passages* (one row per passage, with the species and its Latin name, who
   tagged it, the detector's verdict and the species suggested by the
-  identification with its confidence), *Jours* or *Nuits* (one row per day or night,
+  identification with its confidence), *Heures* (one row per hour and camera),
+  *Jours* or *Nuits* (one row per day or night,
   including those with no passage, with passages per species, a presence
   split into several pieces counting as one) and *Notice*
   (meaning of each column);
@@ -382,13 +383,39 @@ Every morning, the full data set is also copied as CSV to the
 `statistiques/` folder on the NAS. For scripts, a direct address is
 available:
 `http://<server>:8080/api/export.csv?table=passages&depuis=2026-11-01`
-(`table=jours` or `table=nuits` for the other table; `jusqu` (until),
+(`table=heures`, `table=jours` or `table=nuits` for summaries, `jusqu` (until),
 `camera` and `retenus` are also accepted: `tous` (all), `identifies`
 (identified only) or a species key, e.g. `retenus=merle-noir`). Column names and values are in French;
 the *Notice* sheet and `LISEZMOI.txt` describe them.
 
 A passage measures activity, not a number of animals: the same animal may
 pass several times, and entering cannot be told apart from leaving.
+
+### Hourly activity since 6.7
+
+The *Heures* sheet and `heures.csv` cover each UTC hour up to export time,
+including hours without events. Local date, time and UTC offset distinguish
+the 23 or 25 hours on clock change days in France. A site change splits the
+interval. Day or night mode sets the date filter boundaries.
+
+Monitored seconds are split into daylight (sun at or above −0.833°), morning
+and evening twilight, and deep night (below −12°). Moon-up seconds are separate.
+Altitudes describe the midpoint. Astronomy fields stay blank without coordinates.
+
+Groups are mutually exclusive. Birds include unidentified birds. Rodents include
+the mouse category, red squirrel, both reference voles, brown rat and garden
+dormouse, including custom mammals with matching scientific names. Other tagged
+animals and untagged passages are separate. Each retained species gets a column
+named `espece_<key>`. Manual tags take precedence, followed by the first identified
+segment. A split visit counts at the start of its first segment, even across
+hours. Each export reflects current tags.
+
+Filter by species (e.g. `retenus=souris`) for its rate. Multiply total passages
+by 100 and divide by total monitored hours, including observed zero counts.
+Exclude windows with unknown or partial coverage and, for weather comparisons,
+hours missing the relevant variable. Short durations may yield large rates.
+Rates per 100 hours use any positive duration with complete or historical
+coverage. The existing hourly rate in the summary retains its 15-minute threshold.
 
 ### Data collection since 6.6
 
@@ -519,6 +546,7 @@ curl http://localhost:8080/healthz
 | `settings.py` | interface settings (`settings.json`) |
 | `recording.py` | video clips, cut from MediaMTX continuous recording |
 | `surveillance.py` | camera state history |
+| `activity.py` | monitoring intervals and hourly summaries |
 | `stats.py` | observation periods, weather, activity data tables |
 | `astro.py` | sun and moon, computed locally |
 | `export.py` | ODS (LibreOffice) and CSV export |

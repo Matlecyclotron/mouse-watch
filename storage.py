@@ -337,6 +337,26 @@ class Storage(threading.Thread):
         args.append(max(1, min(int(limit), 100000)))
         return [self._row(r) for r in self._sql(query, args, fetch=True)]
 
+    def activity_events(self, since, until, camera):
+        """Lire les chaînes entières, même si une borne coupe une présence.
+
+        La galerie garde sa limite de pagination. Ici, on ne charge ni images,
+        ni listes de détections, ni candidats de l’IA.
+        """
+        conditions, args = [], []
+        for column, value in (("start>=?", since), ("start<?", until), ("camera=?", camera)):
+            if value is not None:
+                conditions.append(column)
+                args.append(value)
+        where = " AND ".join(conditions) or "1"
+        query = f"""WITH roots AS (
+            SELECT DISTINCT coalesce(nullif(continues,''),id) FROM events WHERE {where}
+        )
+        SELECT id,camera,start,end,size,rel,location,clip_state,tag,deleted,
+               tag_source,ai_state,ai_label,ai_conf,'',sp_state,sp_key,sp_conf,'',continues
+        FROM events WHERE id IN roots OR continues IN roots ORDER BY start,id"""
+        return (self._row(row) for row in self._sql(query, args, fetch=True))
+
     def set_tag(self, eid: str, tag: str, source: str = "user"):
         """Marque un passage. La validité du marquage est vérifiée par l'appelant
         (liste des espèces) ; source vaut « user » ou « ai »."""
