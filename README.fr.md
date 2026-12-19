@@ -417,15 +417,20 @@ lérot, y compris les mammifères ajoutés avec ces noms latins. Les autres anim
 marqués sont séparés des non identifiés. Chaque espèce retenue a une colonne
 `espece_<clé>`. Le marquage humain prime, puis le premier segment identifié.
 Une présence compte au premier segment même si une suite tombe dans une autre
-heure. Les synthèses sont recalculées à chaque export.
+heure. La feuille *Passages* conserve le marquage de chaque segment retenu
+et exclut les suites classées en fausses alertes. Les synthèses sont recalculées
+à chaque export.
 
 Pour obtenir un taux par espèce, filtrez avec `retenus=souris` par exemple.
 Sur plusieurs heures, multipliez les passages cumulés par 100 et divisez par
 les heures surveillées cumulées. Incluez les zéros et écartez les fenêtres de
 couverture inconnue ou partielle. Pour une comparaison météo, écartez aussi les
 heures sans la variable étudiée. Une faible durée peut donner un taux élevé.
-Le taux pour 100 h est disponible dès que la durée est positive et la couverture
-complète ou historique. Le taux horaire de la synthèse conserve son seuil de 15 min.
+Le taux pour 100 h exige une durée positive, une couverture complète ou
+historique et un début de présence dans un intervalle surveillé pour chaque
+passage compté. Si un début tombe hors surveillance, le nombre reste visible
+et le taux reste vide. Cette règle s’applique au total et à chaque groupe
+séparément. Le taux horaire de la synthèse conserve son seuil de 15 min.
 
 ### Collecte à partir de la version 6.6
 

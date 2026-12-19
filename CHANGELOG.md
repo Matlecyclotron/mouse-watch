@@ -9,6 +9,9 @@
 - Taux pour 100 heures dans Heures et dans la synthèse Jours ou Nuits.
 - Une présence fractionnée compte au début du premier segment, y compris
   lorsque les filtres coupent la présence. Priorité aux corrections humaines.
+- La feuille Passages conserve les marquages individuels et exclut les suites
+  classées en fausses alertes. Les taux restent vides si un passage compté
+  débute hors des intervalles surveillés.
 - Suppression du plafond de 100 000 événements pour les exports. Écriture
   du XML du classeur ligne par ligne dans l’archive.
 - Aucune migration de la base ni modification de configuration depuis la 6.6.

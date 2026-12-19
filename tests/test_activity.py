@@ -206,3 +206,46 @@ class Activity(unittest.TestCase):
         summary, = self.stats.units(a, a + 3600, camera="a")
         self.assertEqual(summary["passages_100h"], 600)
         self.assertIsNone(summary["passages_par_heure"])
+
+    def test_segments_ecartes_et_marquage_individuel(self):
+        t = self.t
+        self.state(t, t + 3600)
+        self.event("debut", t, "mesange-bleue", source="user")
+        for i in range(1, 30):
+            self.event(str(i), t + i * 60, "false", "debut", deleted=True)
+        self.event("conserve", t + 1800, "", "debut", deleted=True)
+        self.db._sql("UPDATE events SET ai_state='done', ai_label='empty' WHERE continues='debut'")
+        filters = dict(since=t, until=t + 3600, camera="a")
+        files = export.csv_files(self.stats, **filters)
+        details = list(csv.DictReader(io.StringIO(files["passages.csv"].decode())))
+        self.assertEqual([r["id"] for r in details], ["debut", "conserve"])
+        self.assertEqual(details[1]["espece"], "non identifié")
+        self.assertEqual(details[1]["supprime"], "oui")
+        self.assertEqual(len(self.stats.passages(**filters, species="mesange-bleue")), 1)
+        self.assertEqual(self.stats.units(**filters)[0]["passages"], 1)
+        self.assertEqual(self.hours(t, t + 3600, camera="a")[0]["oiseaux"], 1)
+        with zipfile.ZipFile(io.BytesIO(export.ods_bytes(self.stats, **filters))) as z:
+            sheets = ElementTree.fromstring(z.read("content.xml")).findall(".//{*}table")
+            self.assertEqual(len(sheets[0].findall("{*}table-row")), 3)
+
+    def test_passage_hors_surveillance_historique(self):
+        t = self.stats.boundary(dt.date(2026, 11, 21), 0)
+        start = t + 22 * 3600 + 1388.465
+        end = t + 86400
+        self.db._sql("INSERT INTO observation(camera,start,end) VALUES ('a',?,?)", (start, end))
+        self.event("souris", t + 21 * 3600 + 47 * 60 + 24, "souris")
+        for period in ("day", "night"):
+            self.stats.period = period
+            row, = self.stats.units(t, end, camera="a")
+            self.assertEqual((row["passages"], row["observation_h"]), (1, 1.61))
+            self.assertIsNone(row["passages_par_heure"])
+            self.assertIsNone(row["passages_100h"])
+        self.event("avant", start - 1, "souris")
+        self.event("pendant", start, "oiseau")
+        hour, = self.hours(t + 22 * 3600, t + 23 * 3600, camera="a")
+        self.assertEqual(hour["passages"], 2)
+        self.assertIsNone(hour["passages_100h"])
+        self.assertIsNone(hour["rongeurs_100h"])
+        self.assertEqual(hour["oiseaux_100h"], round(360000 / 2211.535, 2))
+        birds, = self.stats.units(t, end, camera="a", species="oiseau")
+        self.assertEqual(birds["passages_100h"], round(360000 / 5811.535, 2))

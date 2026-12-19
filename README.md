@@ -408,14 +408,17 @@ dormouse, including custom mammals with matching scientific names. Other tagged
 animals and untagged passages are separate. Each retained species gets a column
 named `espece_<key>`. Manual tags take precedence, followed by the first identified
 segment. A split visit counts at the start of its first segment, even across
-hours. Each export reflects current tags.
+hours. *Passages* keeps individual segment tags and excludes continuations
+marked as false alarms. Each export reflects current tags.
 
 Filter by species (e.g. `retenus=souris`) for its rate. Multiply total passages
 by 100 and divide by total monitored hours, including observed zero counts.
 Exclude windows with unknown or partial coverage and, for weather comparisons,
 hours missing the relevant variable. Short durations may yield large rates.
-Rates per 100 hours use any positive duration with complete or historical
-coverage. The existing hourly rate in the summary retains its 15-minute threshold.
+Rates per 100 hours require positive monitored time and complete or historical
+coverage. If any counted visit starts outside a recorded monitoring interval,
+the count remains visible and the rate stays blank. This check applies separately
+to the total and each group. The existing hourly rate in the summary retains its 15-minute threshold.
 
 ### Data collection since 6.6
 

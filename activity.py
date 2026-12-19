@@ -34,6 +34,10 @@ class Intervals:
                 self.starts.append(start)
                 self.ends.append(end)
 
+    def __contains__(self, ts):
+        index = bisect_right(self.starts, ts) - 1
+        return index >= 0 and ts < self.ends[index]
+
     def seconds(self, a, b):
         first = bisect_right(self.ends, a)
         last = bisect_left(self.starts, b)
@@ -163,12 +167,17 @@ class Hourly:
             catalogue.update({s["key"]: (s["name"], s["group"], s["latin"]) for s in stats.species.list()})
         self.groups = activity_groups((k, g, lat) for k, (_, g, lat) in catalogue.items())
         self.counts = defaultdict(Counter)
+        self.outside = defaultdict(set)
         keys = {species} if species and species != "*" else set()
         for event in events:
-            if event["continues"]:
-                continue
             ts, tag = event["start"], event["tag"]
-            self.counts[stats.site_at(ts).id, event["camera"], int(ts // 3600)][tag] += 1
+            cid = event["camera"]
+            if cid not in self.timelines:
+                continue
+            key = stats.site_at(ts).id, cid, int(ts // 3600)
+            self.counts[key][tag] += 1
+            if ts not in self.timelines[cid].observed:
+                self.outside[key].add(self.groups.get(tag, "autres"))
             if tag:
                 keys.add(tag)
         self.labels = {key: catalogue[key][0] if key in catalogue else key for key in sorted(keys)}
@@ -206,16 +215,18 @@ class Hourly:
                     if phases is None:
                         phases = list(astro.phases(a, b, site.lat, site.lon))
                     row.update(timeline.exposure(phases))
-                counts = self.counts.get((site.id, cid, hour), Counter())
+                bucket = site.id, cid, hour
+                counts = self.counts.get(bucket, Counter())
+                outside = self.outside.get(bucket, ())
                 total = sum(counts.values())
                 row["passages"] = total if total or seconds else None
-                row["passages_100h"] = rate(total, seconds, quality)
+                row["passages_100h"] = None if outside else rate(total, seconds, quality)
                 groups = Counter()
                 for key, count in counts.items():
                     groups[self.groups.get(key, "autres")] += count
                 for key in GROUPS:
                     row[key] = groups[key] if seconds or groups[key] else None
-                    row[key + "_100h"] = rate(groups[key], seconds, quality)
+                    row[key + "_100h"] = None if key in outside else rate(groups[key], seconds, quality)
                 for key in self.labels:
                     row["espece_" + key] = counts[key] if seconds or counts[key] else None
                 yield row

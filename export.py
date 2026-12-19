@@ -28,8 +28,10 @@ SOURCE_NOTE = [
     "par le détecteur automatique) sont exclus.",
     "Le détecteur automatique (MegaDetector) dit s'il voit un animal, une personne ou un "
     "véhicule. Seul le marquage retenu est compté, jamais une simple proposition.",
-    "Une présence compte au premier segment. Les suites restent détaillées dans Passages. "
-    "Priorité au marquage humain, puis au premier segment identifié.",
+    "Passages conserve le marquage de chaque segment retenu. Les synthèses comptent une présence "
+    "au premier segment, avec priorité au marquage humain puis au premier segment identifié.",
+    "Un taux reste vide si un des passages comptés débute hors des intervalles surveillés. "
+    "Cette vérification s’applique séparément au total et à chaque groupe.",
     "Oiseaux inclut les oiseaux indéterminés. Rongeurs regroupe Souris, mulot, écureuil roux, "
     "campagnols du référentiel, rat surmulot et lérot. Autres inclut Autre animal et les autres "
     "espèces marquées. Les passages sans marquage sont non identifiés.",
@@ -52,11 +54,11 @@ def tables(stats, **filters) -> list:
     """Un même jeu de passages et une même borne pour toutes les feuilles."""
     now = time.time()
     filters["until"] = min(filters["until"], now) if filters.get("until") is not None else now
-    filters["events"] = stats._events(**filters)
-    hourly = stats.hourly(**filters)
-    return [("Passages", stats.passage_columns(), stats.passages(**filters)),
+    segments, presences = stats.export_events(**filters)
+    hourly = stats.hourly(events=presences, **filters)
+    return [("Passages", stats.passage_columns(), stats.passages(events=segments, **filters)),
             ("Heures", hourly.columns, hourly.rows()),
-            (_unit_sheet(stats)[0], stats.unit_columns(), stats.units(timelines=hourly.timelines, **filters))]
+            (_unit_sheet(stats)[0], stats.unit_columns(), stats.units(events=presences, timelines=hourly.timelines, **filters))]
 
 
 # ----------------------------------------------------------------------- CSV

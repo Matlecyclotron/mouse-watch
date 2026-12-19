@@ -467,8 +467,8 @@ class Stats(threading.Thread):
             UNION ALL SELECT min(start) FROM events
         )""", fetch=True)[0][0]
 
-    def _events(self, since=None, until=None, camera=None, species=None):
-        """Une espèce retenue par présence, déterminée avant les filtres."""
+    def export_events(self, since=None, until=None, camera=None, species=None):
+        """Détail des segments et débuts de présence, issus de la même lecture."""
         events = []
         choices = {}
         for event in self.storage.activity_events(since, until, camera):
@@ -478,27 +478,35 @@ class Stats(threading.Thread):
             # identifié. À priorité égale, conserver le premier choix.
             priority = (source == "user", tag != "false", bool(tag))
             if root not in choices or priority > choices[root][0]:
-                choices[root] = priority, tag, source
+                choices[root] = priority, tag
             if ((since is None or event["start"] >= since) and
                     (until is None or event["start"] < until) and
                     (camera is None or event["camera"] == camera)):
                 events.append(event)
 
-        kept = []
+        def matches(tag):
+            if tag == "false":
+                return False
+            if species == "*":
+                return bool(tag)
+            return not species or tag == species
+
+        segments, presences = [], []
         for event in events:
-            _, tag, source = choices[event["continues"] or event["id"]]
-            if tag == "false" or (species == "*" and not tag):
-                continue
-            if species and species != "*" and tag != species:
-                continue
-            event["tag"], event["tag_source"] = tag, source
-            kept.append(event)
-        return kept
+            _, tag = choices[event["continues"] or event["id"]]
+            if tag == "false":
+                continue  # présence entièrement écartée, y compris après correction
+            if matches(event["tag"]):
+                segments.append(event)
+            if not event["continues"] and matches(tag):
+                # Marquage collectif réservé aux synthèses, sans modifier le segment.
+                presences.append({"start": event["start"], "camera": event["camera"], "tag": tag})
+        return segments, presences
 
     def hourly(self, since=None, until=None, camera=None, species=None, events=None):
         end = min(until, time.time()) if until is not None else time.time()
         if events is None:
-            events = self._events(since, end, camera, species)
+            _, events = self.export_events(since, end, camera, species)
         return activity.Hourly(self, events, since, end, camera, species)
 
     def passages(self, since=None, until=None, camera=None, species=None, events=None) -> list:
@@ -507,7 +515,7 @@ class Stats(threading.Thread):
         latin, ref_names = self._species_details()
         night = self.period == "night"
         if events is None:
-            events = self._events(since, until, camera, species)
+            events, _ = self.export_events(since, until, camera, species)
         for ev in events:
             ts = ev["start"]
             site = self.site_at(ts)
@@ -563,7 +571,7 @@ class Stats(threading.Thread):
               timelines=None) -> list:
         """Une ligne par jour (ou par nuit) et par caméra."""
         if events is None:
-            events = self._events(since, until, camera, species)
+            _, events = self.export_events(since, until, camera, species)
         names = self._species_names()
         cameras = [camera] if camera else list(self.names)
         first = self.first_record()
@@ -576,8 +584,6 @@ class Stats(threading.Thread):
             timelines = {cid: activity.Timeline(self.storage, cid, start, last) for cid in cameras}
         by_unit = {}
         for ev in events:
-            if ev["continues"]:
-                continue
             ts = ev["start"]
             key = self.site_at(ts).id, self._unit_start(ts), ev["camera"]
             by_unit.setdefault(key, []).append(ev)
@@ -602,7 +608,8 @@ class Stats(threading.Thread):
                     continue                      # ni passage ni observation : non listé
                 hours = observed / 3600 if observed is not None else None
                 rate = None
-                if hours and hours >= MIN_OBSERVATION_H and coverage != "partielle":
+                covered = all(ts in timelines[cid].observed for ts in times)
+                if covered and hours and hours >= MIN_OBSERVATION_H and coverage != "partielle":
                     rate = _round(len(times) / hours, 2)
                 counts = {}
                 for e in evs:
@@ -614,7 +621,7 @@ class Stats(threading.Thread):
                     "observation_h": _round(hours, 2),
                     "passages": len(times) if times or observed else None,
                     "passages_par_heure": rate,
-                    "passages_100h": activity.rate(len(times), observed, coverage),
+                    "passages_100h": activity.rate(len(times), observed, coverage) if covered else None,
                     "especes": " ; ".join(f"{k} : {v}" for k, v in
                                           sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))),
                     "premier_passage": _local_time(times[0], site.zone) if times else None,

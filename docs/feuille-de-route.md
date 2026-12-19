@@ -317,6 +317,12 @@ CSV. Relecture des 234 segments exportés le 19 décembre en 6.6, avec concordan
 des 233 présences sur les 31 journées. Les durées horaires nécessitent les
 intervalles SQLite du serveur. Vérifier également la copie NAS de `heures.csv`.
 
+**Retour du 19 décembre.** Le premier export 6.7 a révélé des suites écartées
+réapparues dans Passages et un taux calculé à partir d’une observation du
+21 novembre antérieure au début de la surveillance enregistrée. Les tests de
+régression couvrent le filtrage par segment et la vérification des horaires
+pour chaque taux. À confirmer avec un nouvel export du serveur.
+
 ## Versions 6.8 et 6.9 — Suivi des oiseaux et des rongeurs
 
 - 6.8 — Journées solaires et nuits du coucher au lever.
