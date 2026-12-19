@@ -289,14 +289,21 @@ Essai du 6 décembre 2026 sur le Pi 3 (Debian 13, 64 bits, libcamera 0.8) : fais
 
 Constat annexe : de nuit, la caméra NoIR donne des images magenta (canal vert presque nul) ; en luminance seule, elles sont parfaitement lisibles. Piste possible : photos de nuit en noir et blanc (saturation à 0 sur le Pi, ou conversion sur le serveur).
 
-## Version 6.6 (à valider sur le serveur) — Fiabilité de la collecte
+## Version 6.6 (livrée) — Fiabilité de la collecte
 
 Journal de surveillance par caméra, interruptions, couverture des relevés,
 historique des sites et fuseaux, météo par site avec rattrapage des lacunes.
 Les données antérieures sont rattachées au premier site par hypothèse.
-Tests locaux avec `python3 -m unittest discover -s tests`. Sur le terrain,
-contrôler les interruptions RTSP, le redémarrage, la migration d’une copie
-de la base réelle et la copie NAS.
+
+**Validation sur le serveur Debian le 19 décembre 2026.** Après la migration,
+SQLite a confirmé l’intégrité de la base. Le journal distingue la reconnexion,
+l’apprentissage du décor et la reprise de la surveillance. L’export ODS conserve
+les relevés météo et les passages dont le média a été supprimé. Les décomptes
+journaliers concordent avec les passages après regroupement des suites.
+La journée de migration est marquée partielle et son taux reste vide.
+
+**Suivi.** Vérifier la première journée entière sous 6.6 et la copie quotidienne
+sur le NAS. Relancer les tests locaux avec `python3 -m unittest discover -s tests`.
 
 ## Versions 6.7 à 6.9 — Suivi des oiseaux et des rongeurs
 
