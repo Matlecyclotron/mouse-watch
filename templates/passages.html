@@ -156,7 +156,7 @@
 <dialog id="export-dialog" aria-labelledby="export-title" style="width:min(560px,96vw)">
   <div class="card-pad stack" style="gap:.9rem">
     <h2 id="export-title">Télécharger les données</h2>
-    <p class="muted small" style="margin:0">Deux tableaux prêts à l'emploi : une ligne par passage avec son espèce et son contexte (soleil, lune, météo), et une ligne par <span class="unit-word">jour</span> avec la durée d'observation et le nombre de passages par espèce.</p>
+    <p class="muted small" style="margin:0">Consultez le détail des passages et les synthèses par heure et par <span class="unit-word">jour</span>. Le taux pour 100 h tient compte du temps réellement surveillé.</p>
     <label class="field"><span>Période</span>
       <select id="ex-period" class="btn">
         <option value="7">7 derniers jours</option>
@@ -183,7 +183,7 @@
     </label>
     <fieldset class="modes" style="gap:.4rem">
       <legend style="padding-bottom:.3rem">Format</legend>
-      <label class="row" style="align-items:center;gap:.5rem"><input type="radio" name="ex-format" value="ods" checked> Tableur LibreOffice (.ods) : feuilles Passages, <span class="unit-sheet">Jours</span> et Notice</label>
+      <label class="row" style="align-items:center;gap:.5rem"><input type="radio" name="ex-format" value="ods" checked> <span>Tableur LibreOffice (.ods) avec Passages, Heures, <span class="unit-sheet">Jours</span> et Notice</span></label>
       <label class="row" style="align-items:center;gap:.5rem"><input type="radio" name="ex-format" value="csv"> CSV (.zip) : pour les scripts et l'archivage</label>
     </fieldset>
     <p class="muted small" style="margin:0" id="ex-status"></p>

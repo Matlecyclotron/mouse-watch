@@ -45,7 +45,7 @@ from settings import SettingsError, SettingsStore  # noqa: E402
 from species import GROUPS, REFERENCE_SPECIES, SpeciesError, SpeciesStore  # noqa: E402
 from storage import NasTimeout, Storage  # noqa: E402
 
-__version__ = "6.6.0"
+__version__ = "6.7.0"
 
 log = logging.getLogger("rtsp-web")
 ID_RE = re.compile(r"^[a-z0-9_-]{1,32}$")
@@ -330,12 +330,9 @@ def create_app(ctx: dict) -> Flask:
 
     @app.get("/api/export.csv")
     def api_export_csv():
-        """Accès direct pour les scripts : ?table=passages|jours|nuits&depuis=AAAA-MM-JJ…"""
+        """Accès direct pour les scripts : ?table=passages|heures|jours|nuits&depuis=AAAA-MM-JJ…"""
         filters = export_filters()
-        name = "passages.csv"
-        if request.args.get("table") in ("jours", "nuits"):
-            name = "nuits.csv" if stats.period == "night" else "jours.csv"
-        return Response(export.csv_files(stats, **filters)[name],
+        return Response(export.single_csv(stats, request.args.get("table"), **filters),
                         mimetype="text/csv; charset=utf-8", headers={"Cache-Control": "no-store"})
 
     @app.get("/api/events/<eid>/thumb")

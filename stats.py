@@ -8,7 +8,7 @@ Collecte et export des données d'activité.
   - historique daté des changements de réglages ;
   - météo horaire récupérée auprès d'Open-Meteo ;
   - éphémérides calculées localement (astro.py) ;
-  - deux tableaux prêts à l'export : une ligne par passage, une ligne par jour
+  - tableaux par passage, par heure, par jour
     (animaux diurnes) ou par nuit (animaux nocturnes), selon activity.period.
 
 Tout est conservé dans la base SQLite du stockage (events.db).
@@ -27,6 +27,7 @@ import urllib.request
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo
 
+import activity
 import astro
 from surveillance import Surveillance
 from species import REFERENCE_SPECIES
@@ -84,7 +85,7 @@ def passage_columns(period: str) -> list:
         ("taille_pct", "Taille (%)", 2.2, "Plus grande part de l'image occupée par l'objet détecté."),
         ("video", "Vidéo", 1.8, "Un extrait vidéo a été enregistré."),
         ("supprime", "Supprimé", 2.2, "La photo et la vidéo ont été supprimées ; le passage reste compté."),
-        ("periode", "Période", 2.6, "jour, crépuscule (soleil entre l'horizon et 12° dessous) ou nuit."),
+        ("periode", "Période", 2.6, "jour, crépuscule (soleil de −12° inclus à −0,833° exclu) ou nuit."),
     ]
     if night:
         cols += [
@@ -290,30 +291,7 @@ class Stats(threading.Thread):
     # ----------------------------------------------------------- observation
     def coverage(self, camera, a, b):
         """Durée surveillée connue et qualité de la couverture sur [a, b[."""
-        # Une seule lecture pour éviter de chevaucher un changement d’état.
-        rows = self.storage._sql("""
-            SELECT start,end,0 FROM observation WHERE camera=? AND end>? AND start<?
-            UNION ALL
-            SELECT start,end,1 FROM camera_state WHERE camera=? AND end>? AND start<?
-            ORDER BY start""", (camera, a, b) * 2, fetch=True)
-
-        def duration(rows):
-            total, cursor = 0., a
-            for start, end in rows:
-                total += max(0., min(end, b) - max(cursor, start))
-                cursor = max(cursor, end)
-            return total
-
-        observations = [(s, e) for s, e, state in rows if not state]
-        states = [(s, e) for s, e, state in rows if state]
-        seconds = duration(observations)
-        if not states:
-            return (seconds, "historique") if observations else (None, "inconnue")
-        covered = duration(states)
-        return seconds, "complète" if covered >= b - a - 1e-6 else "partielle"
-
-    def _observed(self, camera, a, b):
-        return self.coverage(camera, a, b)[0]
+        return activity.Timeline(self.storage, camera, a, b).coverage(a, b)
 
     # --------------------------------------------------- historique réglages
     def _on_settings(self, cid: str):
@@ -325,13 +303,6 @@ class Stats(threading.Thread):
         if changes:
             self.storage._sql("INSERT INTO settings_log VALUES (?,?,?)",
                               (time.time(), cid, json.dumps(changes, ensure_ascii=False)))
-
-    def _detection_changed(self, camera: str, a: float, b: float) -> bool:
-        rows = self.storage._sql(
-            "SELECT changes FROM settings_log WHERE camera=? AND ts>=? AND ts<?",
-            (camera, a, b), fetch=True)
-        keys = {"zones", "min_size", "sensitivity", "persistence", "cooldown", "max_event"}
-        return any(keys & set(json.loads(r[0])) for r in rows)
 
     # ------------------------------------------------------------------ météo
     def sent_coordinates(self):
@@ -450,6 +421,8 @@ class Stats(threading.Thread):
 
     def unit_columns(self) -> list:
         return unit_columns(self.period) + [
+            ("passages_100h", "Passages / 100 h", 4., "100 × passages / heures surveillées, même sous 15 min. "
+             "Vide quand la durée est inconnue, nulle ou la couverture partielle."),
             ("site", "Site", 3., "Une ligne par site en cas de déplacement en cours de période."),
             ("couverture", "Couverture", 3., "Complète si tous les états sont connus, même à l’arrêt. "
              "Partielle si des intervalles manquent, inconnue sans relevé, historique pour les anciens "
@@ -488,25 +461,62 @@ class Stats(threading.Thread):
             latin.update({sp["key"]: sp["latin"] for sp in self.species.list()})
         return latin, ref_names
 
-    def _events(self, since=None, until=None, camera=None, species=None) -> list:
-        """Passages retenus : hors fausses alertes ; species = « * » pour les seuls
-        passages identifiés, ou la clé d'une espèce."""
-        events = self.storage.list_events(camera=camera, since=since, before=until,
-                                          limit=100000, include_deleted=True)
-        if species == "*":
-            keep = lambda e: e["tag"] not in ("", "false")
-        elif species:
-            keep = lambda e: e["tag"] == species
-        else:
-            keep = lambda e: e["tag"] != "false"
-        return sorted((e for e in events if keep(e)), key=lambda e: e["start"])
+    def first_record(self):
+        return self.storage._sql("""SELECT min(t) FROM (
+            SELECT min(start) t FROM observation UNION ALL SELECT min(start) FROM camera_state
+            UNION ALL SELECT min(start) FROM events
+        )""", fetch=True)[0][0]
 
-    def passages(self, since=None, until=None, camera=None, species=None) -> list:
+    def export_events(self, since=None, until=None, camera=None, species=None):
+        """Détail des segments et débuts de présence, issus de la même lecture."""
+        events = []
+        choices = {}
+        for event in self.storage.activity_events(since, until, camera):
+            root = event["continues"] or event["id"]
+            tag, source = event["tag"], event["tag_source"]
+            # Priorité aux corrections humaines, puis au premier segment
+            # identifié. À priorité égale, conserver le premier choix.
+            priority = (source == "user", tag != "false", bool(tag))
+            if root not in choices or priority > choices[root][0]:
+                choices[root] = priority, tag
+            if ((since is None or event["start"] >= since) and
+                    (until is None or event["start"] < until) and
+                    (camera is None or event["camera"] == camera)):
+                events.append(event)
+
+        def matches(tag):
+            if tag == "false":
+                return False
+            if species == "*":
+                return bool(tag)
+            return not species or tag == species
+
+        segments, presences = [], []
+        for event in events:
+            _, tag = choices[event["continues"] or event["id"]]
+            if tag == "false":
+                continue  # présence entièrement écartée, y compris après correction
+            if matches(event["tag"]):
+                segments.append(event)
+            if not event["continues"] and matches(tag):
+                # Marquage collectif réservé aux synthèses, sans modifier le segment.
+                presences.append({"start": event["start"], "camera": event["camera"], "tag": tag})
+        return segments, presences
+
+    def hourly(self, since=None, until=None, camera=None, species=None, events=None):
+        end = min(until, time.time()) if until is not None else time.time()
+        if events is None:
+            _, events = self.export_events(since, end, camera, species)
+        return activity.Hourly(self, events, since, end, camera, species)
+
+    def passages(self, since=None, until=None, camera=None, species=None, events=None) -> list:
         rows, units = [], {}
         names = self._species_names()
         latin, ref_names = self._species_details()
         night = self.period == "night"
-        for ev in self._events(since, until, camera, species):
+        if events is None:
+            events, _ = self.export_events(since, until, camera, species)
+        for ev in events:
             ts = ev["start"]
             site = self.site_at(ts)
             local = dt.datetime.fromtimestamp(ts, site.zone)
@@ -557,26 +567,23 @@ class Stats(threading.Thread):
             rows.append(row)
         return rows
 
-    def units(self, since=None, until=None, camera=None, species=None) -> list:
+    def units(self, since=None, until=None, camera=None, species=None, events=None,
+              timelines=None) -> list:
         """Une ligne par jour (ou par nuit) et par caméra."""
-        events = self._events(since, until, camera, species)
+        if events is None:
+            _, events = self.export_events(since, until, camera, species)
         names = self._species_names()
         cameras = [camera] if camera else list(self.names)
-        first = self.storage._sql("""SELECT min(t) FROM (
-            SELECT min(start) t FROM observation UNION ALL SELECT min(start) FROM camera_state
-        )""", fetch=True)[0][0]
-        known = [t for t in (first, events[0]["start"] if events else None) if t is not None]
-        if not known:
+        first = self.first_record()
+        if first is None:
             return []
-        cursor = max(min(known), since or 0)
-        last = min(until or time.time(), time.time())
-        by_unit, chains = {}, set()
+        cursor = max(first, since or 0)
+        last = min(until if until is not None else time.time(), time.time())
+        if timelines is None:
+            start = self._unit_start(cursor).timestamp()
+            timelines = {cid: activity.Timeline(self.storage, cid, start, last) for cid in cameras}
+        by_unit = {}
         for ev in events:
-            # Une présence coupée en plusieurs passages (6.4) compte une fois
-            chain = ev["continues"] or ev["id"]
-            if chain in chains:
-                continue
-            chains.add(chain)
             ts = ev["start"]
             key = self.site_at(ts).id, self._unit_start(ts), ev["camera"]
             by_unit.setdefault(key, []).append(ev)
@@ -596,12 +603,13 @@ class Stats(threading.Thread):
             for cid in cameras:
                 evs = by_unit.get((site.id, start, cid), [])
                 times = [e["start"] for e in evs]
-                observed, coverage = self.coverage(cid, a, b)
+                observed, coverage = timelines[cid].coverage(a, b)
                 if not times and observed is None:
                     continue                      # ni passage ni observation : non listé
                 hours = observed / 3600 if observed is not None else None
                 rate = None
-                if hours and hours >= MIN_OBSERVATION_H and coverage != "partielle":
+                covered = all(ts in timelines[cid].observed for ts in times)
+                if covered and hours and hours >= MIN_OBSERVATION_H and coverage != "partielle":
                     rate = _round(len(times) / hours, 2)
                 counts = {}
                 for e in evs:
@@ -613,14 +621,15 @@ class Stats(threading.Thread):
                     "observation_h": _round(hours, 2),
                     "passages": len(times) if times or observed else None,
                     "passages_par_heure": rate,
+                    "passages_100h": activity.rate(len(times), observed, coverage) if covered else None,
                     "especes": " ; ".join(f"{k} : {v}" for k, v in
                                           sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))),
                     "premier_passage": _local_time(times[0], site.zone) if times else None,
                     "dernier_passage": _local_time(times[-1], site.zone) if times else None,
-                    "reglages_modifies": "oui" if self._detection_changed(cid, a, b) else "non",
+                    "reglages_modifies": "oui" if timelines[cid].changed(a, b) else "non",
                 }
                 if begin and end:
-                    active = self._observed(cid, left, right) if left < right else None
+                    active = timelines[cid].coverage(left, right)[0] if left < right else None
                     row.update({
                         "observation_active_h": _round(active / 3600, 2) if active is not None else None,
                         "premier_relatif_h": _round((times[0] - begin) / 3600, 2) if times else None,

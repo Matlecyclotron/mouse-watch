@@ -93,33 +93,42 @@ def moon_waxing(ts: float) -> bool:
 
 
 def period(ts: float, latitude: float, longitude: float) -> str:
-    """« jour », « crépuscule » (soleil entre 0 et −12°) ou « nuit »."""
+    """« jour », « crépuscule » (soleil de −12° inclus à −0,833° exclu) ou « nuit »."""
     alt = sun_altitude(ts, latitude, longitude)
     if alt >= SUN_HORIZON:
         return "jour"
     return "crépuscule" if alt >= NAUTICAL else "nuit"
 
 
+def _transitions(start, end, altitude, thresholds, rising=None):
+    """Franchissements en montée et descente, par pas de dix minutes puis dichotomie."""
+    left, before = start, altitude(start)
+    while left < end:
+        right = min(end, left + 600)
+        after = altitude(right)
+        for threshold in thresholds:
+            if rising is not None and (after > before) != rising:
+                continue
+            if (before < threshold) == (after < threshold):
+                continue
+            lo, hi = left, right
+            for _ in range(24):
+                mid = (lo + hi) / 2
+                if (altitude(mid) < threshold) == (before < threshold):
+                    lo = mid
+                else:
+                    hi = mid
+            yield (lo + hi) / 2
+        left, before = right, after
+
+
 def _crossing(t0: float, t1: float, latitude: float, longitude: float,
               target: float, rising: bool):
     """Premier franchissement de la hauteur `target` par le soleil entre t0 et t1."""
-    step = 600.0
-    f = lambda t: sun_altitude(t, latitude, longitude) - target
-    t, prev = t0, f(t0)
-    while t < t1:
-        nxt = min(t + step, t1)
-        cur = f(nxt)
-        if (prev < 0 <= cur) if rising else (prev >= 0 > cur):
-            lo, hi = t, nxt
-            for _ in range(20):                      # dichotomie : précision < 1 s
-                mid = (lo + hi) / 2
-                if (f(mid) >= 0) == rising:
-                    hi = mid
-                else:
-                    lo = mid
-            return (lo + hi) / 2
-        t, prev = nxt, cur
-    return None
+    def sun(ts):
+        return sun_altitude(ts, latitude, longitude)
+
+    return next(_transitions(t0, t1, sun, (target,), rising), None)
 
 
 def night(noon_ts: float, latitude: float, longitude: float) -> dict:
@@ -147,3 +156,25 @@ def day(midnight_ts: float, latitude: float, longitude: float) -> dict:
     sunrise = _crossing(midnight_ts, end, latitude, longitude, SUN_HORIZON, rising=True)
     sunset = _crossing(sunrise or midnight_ts, end, latitude, longitude, SUN_HORIZON, rising=False)
     return {"sunrise": sunrise, "sunset": sunset}
+
+
+def phases(start, end, latitude, longitude):
+    """Découpe un intervalle UTC aux seuils solaires et au lever/coucher de lune."""
+    def sun(ts):
+        return sun_altitude(ts, latitude, longitude)
+
+    def moon(ts):
+        return moon_altitude(ts, latitude, longitude)
+
+    edges = sorted({start, end, *_transitions(start, end, sun, (SUN_HORIZON, NAUTICAL)),
+                    *_transitions(start, end, moon, (0.,))})
+    for a, b in zip(edges, edges[1:]):
+        mid = (a + b) / 2
+        height = sun(mid)
+        if height >= SUN_HORIZON:
+            phase = "jour"
+        elif height < NAUTICAL:
+            phase = "nuit"
+        else:
+            phase = "matin" if sun(mid + 1) > sun(mid - 1) else "soir"
+        yield a, b, phase, moon(mid) > 0

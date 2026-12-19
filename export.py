@@ -3,7 +3,7 @@
 """
 Export des données d'activité.
 
-  - ODS (LibreOffice) : un classeur à trois feuilles, Passages, Jours (ou
+  - ODS (LibreOffice) : un classeur à quatre feuilles, Passages, Heures, Jours (ou
     Nuits, selon la période étudiée) et Notice, avec des cellules typées (dates, heures, nombres) et la ligne
     d'en-tête figée. Le fichier est écrit directement (archive ZIP + XML),
     sans bibliothèque supplémentaire.
@@ -13,6 +13,7 @@ Export des données d'activité.
 import csv
 import datetime as dt
 import io
+import time
 import zipfile
 from xml.sax.saxutils import escape
 
@@ -26,7 +27,19 @@ SOURCE_NOTE = [
     "Les passages supprimés restent comptés ; ceux marqués « fausse alerte » (par vous ou "
     "par le détecteur automatique) sont exclus.",
     "Le détecteur automatique (MegaDetector) dit s'il voit un animal, une personne ou un "
-    "véhicule ; il ne reconnaît pas l'espèce. L'espèce est celle que vous avez indiquée.",
+    "véhicule. Seul le marquage retenu est compté, jamais une simple proposition.",
+    "Passages conserve le marquage de chaque segment retenu. Les synthèses comptent une présence "
+    "au premier segment, avec priorité au marquage humain puis au premier segment identifié.",
+    "Un taux reste vide si un des passages comptés débute hors des intervalles surveillés. "
+    "Cette vérification s’applique séparément au total et à chaque groupe.",
+    "Oiseaux inclut les oiseaux indéterminés. Rongeurs regroupe Souris, mulot, écureuil roux, "
+    "campagnols du référentiel, rat surmulot et lérot. Autres inclut Autre animal et les autres "
+    "espèces marquées. Les passages sans marquage sont non identifiés.",
+    "Pour comparer plusieurs heures, diviser 100 fois la somme des passages par les heures "
+    "surveillées cumulées, sans moyenner les taux. Exclure les fenêtres incertaines "
+    "et les données manquantes pour la condition étudiée. Les relevés historiques sont approximatifs.",
+    "La hauteur au repère décrit le milieu de la fenêtre. La durée lune levée et les quatre "
+    "durées solaires sont calculées aux franchissements, indépendamment du repère.",
 ]
 
 
@@ -38,10 +51,14 @@ def _unit_sheet(stats):
 
 
 def tables(stats, **filters) -> list:
-    """[(nom de feuille, colonnes, lignes)] pour les passages et les jours (ou nuits)."""
-    sheet = _unit_sheet(stats)[0]
-    return [("Passages", stats.passage_columns(), stats.passages(**filters)),
-            (sheet, stats.unit_columns(), stats.units(**filters))]
+    """Un même jeu de passages et une même borne pour toutes les feuilles."""
+    now = time.time()
+    filters["until"] = min(filters["until"], now) if filters.get("until") is not None else now
+    segments, presences = stats.export_events(**filters)
+    hourly = stats.hourly(events=presences, **filters)
+    return [("Passages", stats.passage_columns(), stats.passages(events=segments, **filters)),
+            ("Heures", hourly.columns, hourly.rows()),
+            (_unit_sheet(stats)[0], stats.unit_columns(), stats.units(events=presences, timelines=hourly.timelines, **filters))]
 
 
 # ----------------------------------------------------------------------- CSV
@@ -62,11 +79,26 @@ def csv_bytes(columns, rows) -> bytes:
     return out.getvalue().encode("utf-8")
 
 
-def notice_text(stats) -> str:
+def single_csv(stats, table, **filters):
+    if table == "heures":
+        hourly = stats.hourly(**filters)
+        return csv_bytes(hourly.columns, hourly.rows())
+    if table in ("jours", "nuits"):
+        return csv_bytes(stats.unit_columns(), stats.units(**filters))
+    return csv_bytes(stats.passage_columns(), stats.passages(**filters))
+
+
+def _descriptions(stats, hourly_columns):
+    sheet, _, what = _unit_sheet(stats)
+    return [("Passages", "une ligne par segment", stats.passage_columns()),
+            ("Heures", "une ligne par caméra et par heure UTC, même sans passage", hourly_columns),
+            (sheet, what, stats.unit_columns())]
+
+
+def notice_text(stats, hourly_columns) -> str:
     lines = list(SOURCE_NOTE) + [""]
-    _sheet, fname, what = _unit_sheet(stats)
-    for title, columns in (("passages.csv — une ligne par passage", stats.passage_columns()),
-                           (f"{fname} — {what}", stats.unit_columns())):
+    for name, what, columns in _descriptions(stats, hourly_columns):
+        title = f"{name.lower()}.csv — {what}"
         lines += [title, "-" * len(title)]
         lines += [f"{key} : {label}. {desc}" for key, label, _w, desc in columns]
         lines.append("")
@@ -74,9 +106,10 @@ def notice_text(stats) -> str:
 
 
 def csv_files(stats, **filters) -> dict:
-    (_, pcols, prows), (_, ncols, nrows) = tables(stats, **filters)
-    return {"passages.csv": csv_bytes(pcols, prows), _unit_sheet(stats)[1]: csv_bytes(ncols, nrows),
-            "LISEZMOI.txt": notice_text(stats).encode("utf-8")}
+    sheets = tables(stats, **filters)
+    files = {name.lower() + ".csv": csv_bytes(cols, rows) for name, cols, rows in sheets}
+    files["LISEZMOI.txt"] = notice_text(stats, sheets[1][1]).encode("utf-8")
+    return files
 
 
 def csv_zip(stats, **filters) -> bytes:
@@ -126,26 +159,24 @@ def _cell(value) -> str:
             f'</table:table-cell>')
 
 
-def _sheet(index: int, name: str, columns, rows) -> str:
-    parts = [f'<table:table table:name="{escape(name)}">']
-    parts += [f'<table:table-column table:style-name="co{index}_{i}"/>' for i in range(len(columns))]
-    parts.append("<table:table-row>" + "".join(
+def _sheet(index, name, columns, rows):
+    """Envoyer chaque ligne au compresseur sans assembler toute la feuille en mémoire."""
+    yield f'<table:table table:name="{escape(name)}">'
+    for i in range(len(columns)):
+        yield f'<table:table-column table:style-name="co{index}_{i}"/>'
+    yield "<table:table-row>" + "".join(
         f'<table:table-cell table:style-name="ceHead" office:value-type="string">'
-        f'<text:p>{escape(label)}</text:p></table:table-cell>' for _k, label, *_ in columns)
-        + "</table:table-row>")
+        f'<text:p>{escape(label)}</text:p></table:table-cell>' for _k, label, *_ in columns
+    ) + "</table:table-row>"
     for row in rows:
-        parts.append("<table:table-row>" + "".join(_cell(row.get(key)) for key, *_ in columns)
-                     + "</table:table-row>")
-    parts.append("</table:table>")
-    return "".join(parts)
+        yield "<table:table-row>" + "".join(_cell(row.get(key)) for key, *_ in columns) + "</table:table-row>"
+    yield "</table:table>"
 
 
-def _notice_rows(stats):
+def _notice_rows(stats, hourly_columns):
     rows = [{"a": line} for line in SOURCE_NOTE] + [{}]
-    sheet, _fname, what = _unit_sheet(stats)
-    for title, columns in (("Feuille « Passages » : une ligne par passage", stats.passage_columns()),
-                           (f"Feuille « {sheet} » : {what}", stats.unit_columns())):
-        rows.append({"a": title})
+    for name, what, columns in _descriptions(stats, hourly_columns):
+        rows.append({"a": f"Feuille « {name} » — {what}"})
         rows += [{"a": label, "b": desc} for _k, label, _w, desc in columns]
         rows.append({})
     return rows
@@ -165,7 +196,7 @@ def _freeze(name: str) -> str:
 def ods_bytes(stats, **filters) -> bytes:
     sheets = tables(stats, **filters)
     notice_cols = [("a", "Colonne", 7.0, ""), ("b", "Signification", 22.0, "")]
-    sheets.append(("Notice", notice_cols, _notice_rows(stats)))
+    sheets.append(("Notice", notice_cols, _notice_rows(stats, sheets[1][1])))
 
     styles = []
     for si, (_name, columns, _rows) in enumerate(sheets):
@@ -186,15 +217,14 @@ def ods_bytes(stats, **filters) -> bytes:
         '<style:style style:name="ceHead" style:family="table-cell">'
         '<style:text-properties fo:font-weight="bold"/></style:style>'
         '</office:automatic-styles><office:body><office:spreadsheet>'
-        + "".join(_sheet(i, name, cols, rows) for i, (name, cols, rows) in enumerate(sheets))
-        + '</office:spreadsheet></office:body></office:document-content>')
+    )
     settings = (
         f'<?xml version="1.0" encoding="UTF-8"?><office:document-settings {_NS}><office:settings>'
         '<config:config-item-set config:name="ooo:view-settings">'
         '<config:config-item-map-indexed config:name="Views"><config:config-item-map-entry>'
         '<config:config-item config:name="ViewId" config:type="string">view1</config:config-item>'
         '<config:config-item-map-named config:name="Tables">'
-        + "".join(_freeze(name) for name, _c, _r in sheets[:2]) +
+        + "".join(_freeze(name) for name, _c, _r in sheets[:-1]) +
         '</config:config-item-map-named>'
         '<config:config-item config:name="ActiveTable" config:type="string">Passages</config:config-item>'
         '</config:config-item-map-entry></config:config-item-map-indexed>'
@@ -209,10 +239,16 @@ def ods_bytes(stats, **filters) -> bytes:
         '</manifest:manifest>')
 
     buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w") as zf:
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         # Le type MIME doit être le premier fichier de l'archive, non compressé
         zf.writestr(zipfile.ZipInfo("mimetype"), _MIME, compress_type=zipfile.ZIP_STORED)
-        for name, data in (("content.xml", content), ("settings.xml", settings),
+        with zf.open("content.xml", "w") as output:
+            output.write(content.encode())
+            for index, (name, cols, rows) in enumerate(sheets):
+                for part in _sheet(index, name, cols, rows):
+                    output.write(part.encode())
+            output.write(b"</office:spreadsheet></office:body></office:document-content>")
+        for name, data in (("settings.xml", settings),
                            ("META-INF/manifest.xml", manifest)):
             zf.writestr(name, data, compress_type=zipfile.ZIP_DEFLATED)
     return buf.getvalue()
