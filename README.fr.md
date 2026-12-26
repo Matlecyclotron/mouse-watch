@@ -58,8 +58,8 @@ Raspberry Pi + caméra          Serveur Debian                                  
 ## Installation ou mise à jour (Debian 12 ou 13)
 
 ```bash
-curl -L -o mouse-watch-6.7.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.7.0.tar.gz
-tar xzf mouse-watch-6.7.0.tar.gz && cd mouse-watch-6.7.0
+curl -L -o mouse-watch-6.8.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.8.0.tar.gz
+tar xzf mouse-watch-6.8.0.tar.gz && cd mouse-watch-6.8.0
 sudo ./install.sh            # ou : sudo ./install.sh --sans-ia
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -70,7 +70,7 @@ passez par Git sur le serveur, après `gh auth login` :
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v6.7.0
+cd mouse-watch && git checkout v6.8.0
 ```
 
 Ouvrez ensuite `http://<adresse-du-serveur>:8080/`.
@@ -379,13 +379,13 @@ utilisée par le modèle, et la date de la dernière mise à jour.
 Le bouton **Télécharger les données**, dans la page Passages, propose la
 période, la caméra, les passages retenus et le format :
 
-- **Tableur LibreOffice (.ods)** : un classeur à quatre feuilles, *Passages*
+- **Tableur LibreOffice (.ods)** : un classeur à six feuilles, *Passages*
   (une ligne par passage, avec l'espèce et son nom latin, qui l'a indiquée,
   le verdict du détecteur et l'espèce proposée par l'identification avec sa
   confiance), *Heures* (une ligne par heure et par caméra),
-  *Jours* ou *Nuits* (une ligne par jour ou par nuit, y compris
+  *Jours* ou *Nuits civiles* (une ligne par jour ou par nuit, y compris
   sans passage, avec le nombre de passages par espèce, une présence en
-  plusieurs morceaux comptant pour un) et *Notice*
+  plusieurs morceaux comptant pour un), *Journées solaires*, *Nuits* et *Notice*
   (signification de chaque colonne) ;
 - **CSV (.zip)** : les mêmes tableaux en fichiers texte.
 
@@ -398,6 +398,37 @@ par exemple `retenus=merle-noir`).
 
 Un passage mesure une activité, pas un nombre d'animaux : le même animal
 peut passer plusieurs fois, et l'entrée ne se distingue pas de la sortie.
+
+### Journées solaires et nuits depuis la 6.8
+
+Les deux tableaux sont disponibles quel que soit le réglage `activity.period`.
+Le mode jour conserve la synthèse *Jours* et le mode nuit conserve la synthèse
+de midi à midi sous le nom *Nuits civiles* (`nuits.csv`, `table=nuits`).
+
+- **Journées solaires** (`journees_solaires.csv`, `table=journees_solaires`)
+  couvre le lever inclus jusqu’au coucher exclu. Les deux premières et les
+  deux dernières heures sont mesurées depuis les véritables bornes solaires.
+  Elles se chevauchent si le jour dure moins de quatre heures.
+- **Nuits** (`nuits_solaires.csv`, `table=nuits_solaires`) va du coucher inclus
+  au lever suivant exclu. La date est celle du coucher. Les crépuscules du
+  soir et du matin encadrent la nuit profonde (soleil sous −12°). Comparez
+  la lune levée (hauteur positive) et couchée sur la nuit entière ou uniquement
+  en nuit profonde. Ces deux comparaisons se recoupent.
+
+Chaque ligne correspond à une caméra et un site. Les dates du filtre, le moment
+de l’export et les changements de site limitent la fenêtre comptée. Ainsi,
+une date civile peut contenir la fin d’une nuit et le début de la suivante,
+toutes deux marquées partielles. Les heures locales comprennent le décalage UTC.
+La couverture du journal est distincte du découpage de la période. Sans
+coordonnées ou sans bornes solaires calculables, le cycle est omis.
+
+Les premiers et derniers passages et leurs délais sont fournis pour l’ensemble
+et par espèce. Filtrez par espèce pour obtenir ses taux dans chaque fenêtre.
+La météo est calculée sur la fenêtre incluse puis sur les seules secondes
+surveillées. Les valeurs sont supposées constantes et la pluie uniformément
+répartie dans chaque heure UTC. Une variable manquante sur une partie de la
+durée concernée laisse son agrégat vide. Aucune migration ni modification de
+configuration n’est nécessaire depuis la 6.7.
 
 ### Activité horaire depuis la 6.7
 
@@ -567,6 +598,7 @@ curl http://localhost:8080/healthz
 | `settings.py` | réglages de l'interface (`settings.json`) |
 | `recording.py` | extraits vidéo, tirés de l'enregistrement continu de MediaMTX |
 | `surveillance.py` | journal des états par caméra |
+| `solar.py` | synthèses par journée solaire et par nuit |
 | `activity.py` | intervalles surveillés et synthèses horaires |
 | `stats.py` | périodes d'observation, météo, tableaux de données d'activité |
 | `astro.py` | soleil et lune, calculés localement |

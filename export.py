@@ -3,8 +3,8 @@
 """
 Export des données d'activité.
 
-  - ODS (LibreOffice) : un classeur à quatre feuilles, Passages, Heures, Jours (ou
-    Nuits, selon la période étudiée) et Notice, avec des cellules typées (dates, heures, nombres) et la ligne
+  - ODS (LibreOffice) : un classeur à six feuilles dont deux synthèses solaires,
+    avec des cellules typées (dates, heures, nombres) et la ligne
     d'en-tête figée. Le fichier est écrit directement (archive ZIP + XML),
     sans bibliothèque supplémentaire.
   - CSV : fichiers texte UTF-8, virgule comme séparateur et point décimal,
@@ -16,6 +16,8 @@ import io
 import time
 import zipfile
 from xml.sax.saxutils import escape
+
+import solar
 
 SOURCE_NOTE = [
     "Données produites par rtsp-web (mouse-watch).",
@@ -38,16 +40,28 @@ SOURCE_NOTE = [
     "Pour comparer plusieurs heures, diviser 100 fois la somme des passages par les heures "
     "surveillées cumulées, sans moyenner les taux. Exclure les fenêtres incertaines "
     "et les données manquantes pour la condition étudiée. Les relevés historiques sont approximatifs.",
+    "Journées solaires et Nuits utilisent les bornes naturelles du soleil. Les fenêtres sont "
+    "limitées aux dates demandées et à chaque site. Sans coordonnées ou sans les deux "
+    "franchissements nécessaires, le cycle est omis. Les autres feuilles restent disponibles.",
+    "Les deux premières et dernières heures se mesurent depuis les bornes naturelles. "
+    "Elles se chevauchent si le jour dure moins de quatre heures.",
+    "Nuits sépare les crépuscules et la nuit profonde (soleil sous −12°). Lune levée signifie "
+    "au-dessus de 0°. Les comparaisons lunaires couvrent la nuit entière puis la nuit profonde seule.",
+    "Météo de période : toute la fenêtre retenue. Météo de surveillance : uniquement les intervalles "
+    "surveillés. Les valeurs sont supposées constantes et la pluie uniforme sur chaque heure UTC. "
+    "Une variable manquante sur une partie de la durée laisse son agrégat vide.",
     "La hauteur au repère décrit le milieu de la fenêtre. La durée lune levée et les quatre "
     "durées solaires sont calculées aux franchissements, indépendamment du repère.",
 ]
 
 
-def _unit_sheet(stats):
-    """(nom de feuille, nom de fichier CSV, intitulé) selon la période étudiée."""
-    if stats.period == "night":
-        return "Nuits", "nuits.csv", "une ligne par nuit et par caméra"
-    return "Jours", "jours.csv", "une ligne par jour et par caméra"
+SOLAR_FILES = {"Journées solaires": "journees_solaires", "Nuits": "nuits_solaires"}
+
+
+def _filename(name):
+    if name == "Nuits civiles":
+        return "nuits.csv"  # compatibilité avec les scripts de la 6.7
+    return SOLAR_FILES.get(name, name.lower()) + ".csv"
 
 
 def tables(stats, **filters) -> list:
@@ -56,9 +70,14 @@ def tables(stats, **filters) -> list:
     filters["until"] = min(filters["until"], now) if filters.get("until") is not None else now
     segments, presences = stats.export_events(**filters)
     hourly = stats.hourly(events=presences, **filters)
-    return [("Passages", stats.passage_columns(), stats.passages(events=segments, **filters)),
-            ("Heures", hourly.columns, hourly.rows()),
-            (_unit_sheet(stats)[0], stats.unit_columns(), stats.units(events=presences, timelines=hourly.timelines, **filters))]
+    units = stats.units(events=presences, timelines=hourly.timelines, **filters)
+    sheets = [("Passages", stats.passage_columns(), stats.passages(events=segments, **filters)),
+              ("Heures", hourly.columns, hourly.rows()),
+              ("Nuits civiles" if stats.period == "night" else "Jours", stats.unit_columns(), units)]
+    for name in SOLAR_FILES:
+        night = name == "Nuits"
+        sheets.append((name, solar.columns(hourly.labels, night), solar.rows(hourly, presences, night)))
+    return sheets
 
 
 # ----------------------------------------------------------------------- CSV
@@ -80,6 +99,11 @@ def csv_bytes(columns, rows) -> bytes:
 
 
 def single_csv(stats, table, **filters):
+    if table in SOLAR_FILES.values():
+        _, presences = stats.export_events(**filters)
+        hourly = stats.hourly(events=presences, **filters)
+        night = table == SOLAR_FILES["Nuits"]
+        return csv_bytes(solar.columns(hourly.labels, night), solar.rows(hourly, presences, night))
     if table == "heures":
         hourly = stats.hourly(**filters)
         return csv_bytes(hourly.columns, hourly.rows())
@@ -88,17 +112,23 @@ def single_csv(stats, table, **filters):
     return csv_bytes(stats.passage_columns(), stats.passages(**filters))
 
 
-def _descriptions(stats, hourly_columns):
-    sheet, _, what = _unit_sheet(stats)
-    return [("Passages", "une ligne par segment", stats.passage_columns()),
-            ("Heures", "une ligne par caméra et par heure UTC, même sans passage", hourly_columns),
-            (sheet, what, stats.unit_columns())]
+def _descriptions(sheets):
+    descriptions = {
+        "Passages": "une ligne par segment",
+        "Heures": "une ligne par caméra et par heure UTC, même sans passage",
+        "Jours": "une ligne par jour civil et par caméra",
+        "Nuits civiles": "une ligne de midi à midi par caméra",
+        "Journées solaires": "du lever au coucher par caméra",
+        "Nuits": "du coucher au lever suivant, date du coucher, par caméra",
+    }
+    for name, columns, _ in sheets:
+        yield name, descriptions[name], columns
 
 
-def notice_text(stats, hourly_columns) -> str:
+def notice_text(sheets) -> str:
     lines = list(SOURCE_NOTE) + [""]
-    for name, what, columns in _descriptions(stats, hourly_columns):
-        title = f"{name.lower()}.csv — {what}"
+    for name, what, columns in _descriptions(sheets):
+        title = f"{_filename(name)} — {what}"
         lines += [title, "-" * len(title)]
         lines += [f"{key} : {label}. {desc}" for key, label, _w, desc in columns]
         lines.append("")
@@ -107,8 +137,8 @@ def notice_text(stats, hourly_columns) -> str:
 
 def csv_files(stats, **filters) -> dict:
     sheets = tables(stats, **filters)
-    files = {name.lower() + ".csv": csv_bytes(cols, rows) for name, cols, rows in sheets}
-    files["LISEZMOI.txt"] = notice_text(stats, sheets[1][1]).encode("utf-8")
+    files = {_filename(name): csv_bytes(cols, rows) for name, cols, rows in sheets}
+    files["LISEZMOI.txt"] = notice_text(sheets).encode("utf-8")
     return files
 
 
@@ -173,9 +203,9 @@ def _sheet(index, name, columns, rows):
     yield "</table:table>"
 
 
-def _notice_rows(stats, hourly_columns):
+def _notice_rows(sheets):
     rows = [{"a": line} for line in SOURCE_NOTE] + [{}]
-    for name, what, columns in _descriptions(stats, hourly_columns):
+    for name, what, columns in _descriptions(sheets):
         rows.append({"a": f"Feuille « {name} » — {what}"})
         rows += [{"a": label, "b": desc} for _k, label, _w, desc in columns]
         rows.append({})
@@ -183,20 +213,22 @@ def _notice_rows(stats, hourly_columns):
 
 
 def _freeze(name: str) -> str:
+    # Garder la date, le site et la caméra visibles sur les synthèses très larges.
+    fixed = 3 if name in SOLAR_FILES else 0
     item = lambda key, kind, value: (f'<config:config-item config:name="{key}" '
                                      f'config:type="{kind}">{value}</config:config-item>')
     return (f'<config:config-item-map-entry config:name="{escape(name)}">'
-            + item("HorizontalSplitMode", "short", 0) + item("VerticalSplitMode", "short", 2)
-            + item("HorizontalSplitPosition", "int", 0) + item("VerticalSplitPosition", "int", 1)
-            + item("ActiveSplitRange", "short", 2) + item("PositionLeft", "int", 0)
-            + item("PositionRight", "int", 0) + item("PositionTop", "int", 0)
+            + item("HorizontalSplitMode", "short", 2 if fixed else 0) + item("VerticalSplitMode", "short", 2)
+            + item("HorizontalSplitPosition", "int", fixed) + item("VerticalSplitPosition", "int", 1)
+            + item("ActiveSplitRange", "short", 3 if fixed else 2) + item("PositionLeft", "int", 0)
+            + item("PositionRight", "int", fixed) + item("PositionTop", "int", 0)
             + item("PositionBottom", "int", 1) + "</config:config-item-map-entry>")
 
 
 def ods_bytes(stats, **filters) -> bytes:
     sheets = tables(stats, **filters)
     notice_cols = [("a", "Colonne", 7.0, ""), ("b", "Signification", 22.0, "")]
-    sheets.append(("Notice", notice_cols, _notice_rows(stats, sheets[1][1])))
+    sheets.append(("Notice", notice_cols, _notice_rows(sheets)))
 
     styles = []
     for si, (_name, columns, _rows) in enumerate(sheets):
@@ -215,6 +247,7 @@ def ods_bytes(stats, **filters) -> bytes:
         '<style:style style:name="ceDate" style:family="table-cell" style:data-style-name="Ndate"/>'
         '<style:style style:name="ceTime" style:family="table-cell" style:data-style-name="Ntime"/>'
         '<style:style style:name="ceHead" style:family="table-cell">'
+        '<style:table-cell-properties fo:wrap-option="wrap"/>'
         '<style:text-properties fo:font-weight="bold"/></style:style>'
         '</office:automatic-styles><office:body><office:spreadsheet>'
     )

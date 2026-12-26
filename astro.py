@@ -131,6 +131,20 @@ def _crossing(t0: float, t1: float, latitude: float, longitude: float,
     return next(_transitions(t0, t1, sun, (target,), rising), None)
 
 
+def solar_cycles(start, end, latitude, longitude):
+    """Cycles complets, avec une borne identique de part et d’autre de chaque transition."""
+    def sun(ts):
+        return sun_altitude(ts, latitude, longitude)
+
+    previous = None
+    for edge in _transitions(start, end, sun, (SUN_HORIZON,)):
+        edge = round(edge, 6)  # même précision que les bornes UTC exportées
+        if previous is not None:
+            night = sun((previous + edge) / 2) < SUN_HORIZON
+            yield previous, edge, night
+        previous = edge
+
+
 def night(noon_ts: float, latitude: float, longitude: float) -> dict:
     """Repères de la nuit qui commence après `noon_ts` (midi local du jour).
 
