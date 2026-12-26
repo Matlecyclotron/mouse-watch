@@ -51,7 +51,7 @@ class Period:
         return result
 
 
-def periods(hourly, night):
+def periods(hourly):
     """Inclure la fin de la nuit précédente et découper aux changements de site."""
     sites = hourly.stats.sites
     delta = dt.timedelta(days=1)
@@ -68,10 +68,10 @@ def periods(hourly, night):
         end = dt.datetime.combine(last_date + 2 * delta, dt.time(), tzinfo=site.zone)
         for rise_or_set, next_edge, is_night in astro.solar_cycles(
                 start.timestamp(), end.timestamp(), site.lat, site.lon):
-            if is_night != night or rise_or_set >= last or next_edge <= first:
+            if rise_or_set >= last or next_edge <= first:
                 continue
             date = dt.datetime.fromtimestamp(rise_or_set, site.zone).date()
-            yield Period(site, date, rise_or_set, next_edge, max(rise_or_set, first), min(next_edge, last))
+            yield is_night, Period(site, date, rise_or_set, next_edge, max(rise_or_set, first), min(next_edge, last))
 
 
 def _weather_hours(stats, period):
@@ -162,12 +162,14 @@ def _timing(period, events, prefix=""):
             prefix + "avant_h": round((period.end - last) / 3600, 4)}
 
 
-def rows(hourly, presences, night):
+def rows(hourly, presences, night, cycles=None):
     # Les présences sont déjà triées et dédoublonnées avant filtrage par période.
     by_camera = defaultdict(list)
     for ev in presences:
         by_camera[ev["camera"]].append((ev["start"], ev["tag"]))
-    for period in periods(hourly, night):
+    if cycles is None:
+        cycles = (period for is_night, period in periods(hourly) if is_night == night)
+    for period in cycles:
         site, a, b = period.site, period.a, period.b
         windows = period.windows(night)
         hours = list(_weather_hours(hourly.stats, period))

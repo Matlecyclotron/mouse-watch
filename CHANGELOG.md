@@ -1,5 +1,16 @@
 # Historique des versions
 
+## 6.9.0 — 2026-12-26
+
+- Écriture progressive des lignes de Passages et des CSV dans le ZIP pour
+  réduire le pic de mémoire. Calcul des cycles solaires partagé entre les
+  feuilles et réutilisation des horaires de lever et de coucher.
+- Contrôles sur deux caméras et 90 jours simulés, avec correction d’espèce,
+  arrêt de surveillance et comparaison des durées et des taux. Vérification
+  des exports ODS, ZIP, CSV individuels et du contenu destiné au NAS.
+- Exemple de comparaison des caméras dans les README et précisions dans
+  le mode d’emploi. Formats, base et configuration inchangés depuis la 6.8.
+
 ## 6.8.0 — 2026-12-26
 
 - Nouvelles feuilles Journées solaires et Nuits dans les exports ODS, avec

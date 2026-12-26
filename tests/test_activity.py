@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Moteur horaire et exports 6.7. Base temporaire, sans caméra ni réseau."""
+"""Moteur horaire et exports. Base temporaire, sans caméra ni réseau."""
 import csv
 import datetime as dt
 import io
@@ -45,6 +45,20 @@ class ActivityFixture(unittest.TestCase):
 
     def hours(self, start, end, **kwargs):
         return list(self.stats.hourly(start, end, **kwargs).rows())
+
+    def populate(self, days):
+        start = self.t
+        end = start + days * 86400
+        for camera in ("a", "b"):
+            self.state(start, end, camera=camera)
+        self.db.save_weather((h, 12, 72, 0.1, 45, 10, 1, "test")
+                             for h in range(int(start), int(end) + 1, 3600))
+        with self.db._db as db:
+            db.executemany("""INSERT INTO events(id,camera,start,end,size,rel,location,tag,tag_source)
+                              VALUES (?,?,?,?,1,'','pending',?,'ai')""",
+                           ((str(i), "ab"[i % 2], h, h + 1, ("souris", "oiseau", "rougegorge")[i % 3])
+                            for i, h in enumerate(range(int(start), int(end), 1800))))
+        return dict(since=start, until=end)
 
 
 class Activity(ActivityFixture):
@@ -458,3 +472,71 @@ class Solar(ActivityFixture):
         for expected, day, night in zip(hours, days, nights):
             self.assertAlmostEqual(expected, day + night, places=4)
         self.assertAlmostEqual(days[-1], totals("heures", "jour_s")[0], places=3)
+
+
+class CrossChecks(ActivityFixture):
+    def test_trois_mois_apres_correction(self):
+        filters = self.populate(90)
+        # B cesse de surveiller après son dernier passage, A reste active.
+        stop = filters["until"] - 900
+        for table in ("observation", "camera_state"):
+            self.db._sql(f"UPDATE {table} SET end=? WHERE camera='b'", (stop,))
+        self.state(stop, filters["until"], "off", camera="b")
+        self.db.tag_by_user("0", "rougegorge")
+        files = export.csv_files(self.stats, **filters)
+
+        def rows(table):
+            return list(csv.DictReader(io.StringIO(files[table + ".csv"].decode())))
+
+        hours = rows("heures")
+        solar = rows("journees_solaires") + rows("nuits_solaires")
+        civil = rows("jours")
+        self.assertEqual(len(hours), 4320)
+        self.assertEqual(len(rows("passages")), 4320)
+        for camera in ("a", "b"):
+            corrected = int(camera == "a")
+            duration = 2160 * 3600 - (900 if camera == "b" else 0)
+            expected = {"passages": 2160, "espece_souris": 720 - corrected,
+                        "espece_rougegorge": 720 + corrected, "rongeurs": 720 - corrected,
+                        "oiseaux": 1440 + corrected, "observation_s": duration}
+            for series in (hours, solar):
+                selected = [r for r in series if r["camera_id"] == camera]
+                for key, value in expected.items():
+                    self.assertAlmostEqual(sum(float(r[key]) for r in selected), value, places=3)
+                for row in selected:
+                    for key in ("passages", "rongeurs", "oiseaux"):
+                        rate = int(row[key]) * 360000 / float(row["observation_s"])
+                        self.assertEqual(float(row[key + "_100h"]), round(rate, 2))
+            days = [r for r in civil if r["camera"] == camera.upper()]
+            self.assertEqual(sum(int(r["passages"]) for r in days), 2160)
+            self.assertEqual(sum(float(r["observation_h"]) for r in days), duration / 3600)
+            for row in days:
+                self.assertEqual(float(row["passages_100h"]),
+                                 round(100 * int(row["passages"]) / float(row["observation_h"]), 2))
+
+    def test_archives_et_filtre_apres_correction(self):
+        filters = self.populate(2)
+        filters.update(camera="a", species="rougegorge")
+        before = export.single_csv(self.stats, "heures", **filters)
+        self.db.tag_by_user("0", "rougegorge")
+        files = export.csv_files(self.stats, **filters)
+        self.assertNotEqual(before, files["heures.csv"])
+        with zipfile.ZipFile(io.BytesIO(export.csv_zip(self.stats, **filters))) as archive:
+            self.assertEqual(files, {name: archive.read(name) for name in archive.namelist()})
+        with zipfile.ZipFile(io.BytesIO(export.ods_bytes(self.stats, **filters))) as archive:
+            tables = ElementTree.fromstring(archive.read("content.xml")).findall(".//{*}table")
+        names = ("passages", "heures", "jours", "journees_solaires", "nuits_solaires")
+        self.assertEqual(len(tables), len(names) + 1)
+        for table, name in zip(tables, names):
+            data = files[name + ".csv"]
+            self.assertEqual(data, export.single_csv(self.stats, name, **filters))
+            csv_rows = list(csv.reader(io.StringIO(data.decode())))
+            ods_rows = table.findall("{*}table-row")
+            self.assertEqual(len(csv_rows), len(ods_rows))
+            keys = ("id", "espece") if name == "passages" else ("passages", "passages_100h")
+            for key in keys:
+                index = csv_rows[0].index(key)
+                self.assertEqual([r[index] for r in csv_rows[1:]],
+                                 ["".join(r[index].itertext()) for r in ods_rows[1:]])
+        first = next(csv.DictReader(io.StringIO(files["heures.csv"].decode())))
+        self.assertEqual((first["passages"], first["passages_100h"]), ("1", "100.0"))

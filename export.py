@@ -71,12 +71,17 @@ def tables(stats, **filters) -> list:
     segments, presences = stats.export_events(**filters)
     hourly = stats.hourly(events=presences, **filters)
     units = stats.units(events=presences, timelines=hourly.timelines, **filters)
-    sheets = [("Passages", stats.passage_columns(), stats.passages(events=segments, **filters)),
+    sheets = [("Passages", stats.passage_columns(), stats.iter_passages(events=segments, **filters)),
               ("Heures", hourly.columns, hourly.rows()),
               ("Nuits civiles" if stats.period == "night" else "Jours", stats.unit_columns(), units)]
+    # Un seul parcours astronomique pour les deux feuilles complémentaires.
+    cycles = {False: [], True: []}
+    for night, period in solar.periods(hourly):
+        cycles[night].append(period)
     for name in SOLAR_FILES:
         night = name == "Nuits"
-        sheets.append((name, solar.columns(hourly.labels, night), solar.rows(hourly, presences, night)))
+        sheets.append((name, solar.columns(hourly.labels, night),
+                       solar.rows(hourly, presences, night, cycles[night])))
     return sheets
 
 
@@ -89,12 +94,16 @@ def _csv_value(value):
     return value
 
 
-def csv_bytes(columns, rows) -> bytes:
-    out = io.StringIO(newline="")
+def _write_csv(out, columns, rows):
     writer = csv.writer(out, lineterminator="\n")
     writer.writerow([key for key, *_ in columns])
     for row in rows:
         writer.writerow([_csv_value(row.get(key)) for key, *_ in columns])
+
+
+def csv_bytes(columns, rows) -> bytes:
+    out = io.StringIO(newline="")
+    _write_csv(out, columns, rows)
     return out.getvalue().encode("utf-8")
 
 
@@ -109,7 +118,7 @@ def single_csv(stats, table, **filters):
         return csv_bytes(hourly.columns, hourly.rows())
     if table in ("jours", "nuits"):
         return csv_bytes(stats.unit_columns(), stats.units(**filters))
-    return csv_bytes(stats.passage_columns(), stats.passages(**filters))
+    return csv_bytes(stats.passage_columns(), stats.iter_passages(**filters))
 
 
 def _descriptions(sheets):
@@ -145,8 +154,12 @@ def csv_files(stats, **filters) -> dict:
 def csv_zip(stats, **filters) -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-        for name, data in csv_files(stats, **filters).items():
-            zf.writestr(name, data)
+        sheets = tables(stats, **filters)
+        for name, columns, rows in sheets:
+            with zf.open(_filename(name), "w") as raw:
+                with io.TextIOWrapper(raw, encoding="utf-8", newline="") as out:
+                    _write_csv(out, columns, rows)
+        zf.writestr("LISEZMOI.txt", notice_text(sheets))
     return buf.getvalue()
 
 

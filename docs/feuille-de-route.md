@@ -353,10 +353,33 @@ Les taux et les périodes partielles aux bornes de l’export ont été vérifi�
 **Suivi.** Vérifier la copie automatique de `journees_solaires.csv` et
 `nuits_solaires.csv` sur le NAS.
 
-## Version 6.9 — Validation croisée des exports, performances et documentation
+## Version 6.9 (à valider sur le serveur) — Validation croisée des exports et performances
 
-Comparer les exports sur plusieurs mois entre caméras, vérifier les durées
-et les taux après correction des espèces et mesurer le coût des exports complets.
+**Essais locaux du 26 décembre 2026.** Sur 90 jours simulés et deux caméras,
+les 4 320 présences et les secondes surveillées concordent entre les synthèses
+horaires, civiles et solaires. Les tests vérifient les taux après correction
+d’une souris en rougegorge sur A et un arrêt de 15 minutes sur B. Un export
+filtré sur deux jours compare les cellules de l’ODS aux CSV, au ZIP et aux
+données préparées pour le NAS.
+
+**Mesures reproductibles.** Depuis la racine du dépôt, avec les dépendances
+de l’application, lancer chaque format dans un processus distinct.
+
+```sh
+PYTHONPATH=. python3 tests/mesure_exports.py zip --jours 90
+PYTHONPATH=. python3 tests/mesure_exports.py ods --jours 90
+```
+
+Le scénario de mesure utilise deux caméras en continu, une présence par heure
+et par caméra et une météo complète. Le temps exclut la préparation de la base
+temporaire. Le pic mémoire inclut tout le processus. Sur la machine de test,
+le pic passe d’environ 86 à 76 Mio pour le ZIP et de 82 à 77 Mio pour l’ODS.
+La génération prend environ 0,8 s et 1,1 s respectivement. Les contenus
+décompressés restent identiques à ceux de la 6.8 en modes jour et nuit.
+
+**Sur le serveur.** Comparer les totaux et les taux de l’ODS et du ZIP sur
+les mêmes dates révolues, puis vérifier les CSV après la copie quotidienne
+sur le NAS. Mesurer séparément le temps de téléchargement si nécessaire.
 
 ## Version 7 : page Statistiques
 

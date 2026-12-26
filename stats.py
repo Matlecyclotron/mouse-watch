@@ -514,7 +514,11 @@ class Stats(threading.Thread):
         return activity.Hourly(self, events, since, end, camera, species)
 
     def passages(self, since=None, until=None, camera=None, species=None, events=None) -> list:
-        rows, units = [], {}
+        return list(self.iter_passages(since, until, camera, species, events))
+
+    def iter_passages(self, since=None, until=None, camera=None, species=None, events=None):
+        """Émettre le détail sans garder une deuxième copie de tous les segments."""
+        units = {}
         names = self._species_names()
         latin, ref_names = self._species_details()
         night = self.period == "night"
@@ -568,8 +572,7 @@ class Stats(threading.Thread):
                 else:
                     row.update({"h_apres_lever": rel_begin, "h_avant_coucher": rel_end})
             row.update(self._weather_at(ts))
-            rows.append(row)
-        return rows
+            yield row
 
     def units(self, since=None, until=None, camera=None, species=None, events=None,
               timelines=None) -> list:
