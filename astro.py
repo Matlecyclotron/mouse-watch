@@ -11,6 +11,7 @@ minute près) et savoir si la lune éclairait la nuit.
 Toutes les heures sont des instants Unix (secondes, UTC).
 """
 import math
+from functools import lru_cache
 
 SUN_HORIZON = -0.833        # lever/coucher : bord supérieur + réfraction
 CIVIL = -6.0
@@ -122,6 +123,9 @@ def _transitions(start, end, altitude, thresholds, rising=None):
         left, before = right, after
 
 
+# Les feuilles civiles, horaires et de détail réutilisent les mêmes instants.
+# Seuls des nombres immuables sont conservés, avec les coordonnées dans la clé.
+@lru_cache(maxsize=4096)
 def _crossing(t0: float, t1: float, latitude: float, longitude: float,
               target: float, rising: bool):
     """Premier franchissement de la hauteur `target` par le soleil entre t0 et t1."""

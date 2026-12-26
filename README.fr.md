@@ -58,8 +58,8 @@ Raspberry Pi + caméra          Serveur Debian                                  
 ## Installation ou mise à jour (Debian 12 ou 13)
 
 ```bash
-curl -L -o mouse-watch-6.8.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.8.0.tar.gz
-tar xzf mouse-watch-6.8.0.tar.gz && cd mouse-watch-6.8.0
+curl -L -o mouse-watch-6.9.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.9.0.tar.gz
+tar xzf mouse-watch-6.9.0.tar.gz && cd mouse-watch-6.9.0
 sudo ./install.sh            # ou : sudo ./install.sh --sans-ia
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -70,7 +70,7 @@ passez par Git sur le serveur, après `gh auth login` :
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v6.8.0
+cd mouse-watch && git checkout v6.9.0
 ```
 
 Ouvrez ensuite `http://<adresse-du-serveur>:8080/`.
@@ -398,6 +398,21 @@ par exemple `retenus=merle-noir`).
 
 Un passage mesure une activité, pas un nombre d'animaux : le même animal
 peut passer plusieurs fois, et l'entrée ne se distingue pas de la sortie.
+
+### Vérifier les exports et comparer deux caméras
+
+Après une correction d’espèce, refaites l’export avec les mêmes filtres sur
+des dates révolues. Pour chaque caméra et site, additionnez les présences de
+*Heures*, y compris les lignes à zéro. Lorsque tous les cycles sont calculables,
+le total doit égaler celui de *Journées solaires* et *Nuits* réunies, nuits
+partielles comprises. Comparez aussi les secondes surveillées. *Passages*
+détaille les segments et peut donc contenir davantage de lignes.
+
+Comparez les taux sur les fenêtres fiables en tenant compte du temps surveillé.
+Avec 12 présences en 60 h et 9 en 30 h, les caméras donnent respectivement
+20 et 30 présences pour 100 h. Pour les regrouper, divisez 100 × 21 par 90,
+soit 23,33 présences pour 100 heures de surveillance cumulées. Un même animal
+peut être enregistré par les deux caméras.
 
 ### Journées solaires et nuits depuis la 6.8
 

@@ -60,8 +60,8 @@ Raspberry Pi + camera          Debian server                                   B
 ## Installing or upgrading (Debian 12 or 13)
 
 ```bash
-curl -L -o mouse-watch-6.8.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.8.0.tar.gz
-tar xzf mouse-watch-6.8.0.tar.gz && cd mouse-watch-6.8.0
+curl -L -o mouse-watch-6.9.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.9.0.tar.gz
+tar xzf mouse-watch-6.9.0.tar.gz && cd mouse-watch-6.9.0
 sudo ./install.sh            # or: sudo ./install.sh --sans-ia (without AI)
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -72,7 +72,7 @@ Git on the server, after `gh auth login`:
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v6.8.0
+cd mouse-watch && git checkout v6.9.0
 ```
 
 Then open `http://<server-address>:8080/`.
@@ -390,6 +390,19 @@ the *Notice* sheet and `LISEZMOI.txt` describe them.
 
 A passage measures activity, not a number of animals: the same animal may
 pass several times, and entering cannot be told apart from leaving.
+
+### Checking exports and comparing cameras
+
+After correcting a species, export the same completed dates with the same
+filters. For each camera and site, sum the visits in *Heures*, including zero
+rows. When all cycles can be calculated, the total should match *Journées
+solaires* and *Nuits* combined, including partial nights. Compare monitored
+seconds too. *Passages* lists individual segments and may have more rows.
+
+Compare rates over reliable windows using actual monitoring time. With 12
+visits in 60 hours and 9 in 30 hours, the cameras recorded 20 and 30 visits
+per 100 hours respectively. The pooled rate is 100 × 21 / 90, or 23.33 visits
+per 100 camera-hours. Both cameras may have recorded the same animal.
 
 ### Solar days and nights since 6.8
 
