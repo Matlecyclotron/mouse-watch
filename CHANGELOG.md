@@ -1,5 +1,18 @@
 # Historique des versions
 
+## 6.8.0 — 2026-12-19
+
+- Nouvelles feuilles Journées solaires et Nuits dans les exports ODS, avec
+  leurs équivalents `journees_solaires.csv` et `nuits_solaires.csv` dans le
+  ZIP, sur le NAS et par l’API. En mode nuit, le tableau de midi à midi devient
+  Nuits civiles et conserve le fichier `nuits.csv`.
+- Décomptes par groupe et par espèce, premiers et derniers passages et délais
+  relatifs aux levers et couchers. Comparaison des deux premières et dernières
+  heures du jour, des crépuscules, de la nuit profonde et de la présence de la lune.
+- Durées et taux calculés sur la fenêtre retenue. Les périodes tronquées sont
+  signalées. La météo de la période et celle de la surveillance sont séparées.
+- Aucune migration ni nouvelle clé de configuration depuis la 6.7.
+
 ## 6.7.0 — 2026-12-19
 
 - Nouvelle feuille Heures, fichier `heures.csv` dans le ZIP et sur le NAS et

@@ -20,7 +20,7 @@ from stats import Stats, WEATHER_VARS
 from storage import Storage
 
 
-class Activity(unittest.TestCase):
+class ActivityFixture(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -46,6 +46,8 @@ class Activity(unittest.TestCase):
     def hours(self, start, end, **kwargs):
         return list(self.stats.hourly(start, end, **kwargs).rows())
 
+
+class Activity(ActivityFixture):
     def test_lever_et_lune(self):
         a = self.t + 8 * 3600
         self.state(a, a + 1200, "off")
@@ -157,7 +159,7 @@ class Activity(unittest.TestCase):
             self.assertEqual(z.read("heures.csv"), result.data)
         with zipfile.ZipFile(io.BytesIO(export.ods_bytes(self.stats, **filters))) as z:
             tables = ElementTree.fromstring(z.read("content.xml")).findall(".//{*}table")
-            self.assertEqual(len(tables), 4)
+            self.assertEqual(len(tables), 6)
             self.assertEqual(len(tables[1].findall("{*}table-row")), 25)
             self.assertIn("Souris, mulot", "".join(tables[1].itertext()))
 
@@ -186,7 +188,8 @@ class Activity(unittest.TestCase):
         with patch("stats.EXPORT_HOUR", 0):
             self.stats._daily_export()
             self.assertEqual({f.name for f in folder.iterdir()},
-                             {"heures.csv", "jours.csv", "passages.csv", "LISEZMOI.txt"})
+                             {"heures.csv", "jours.csv", "passages.csv", "LISEZMOI.txt",
+                              "journees_solaires.csv", "nuits_solaires.csv"})
             with (folder / "heures.csv").open() as f:
                 self.assertEqual(sum(float(r["observation_s"] or 0) for r in csv.DictReader(f)), 3600)
             with patch.object(self.db, "write_nas_files") as write:
@@ -249,3 +252,209 @@ class Activity(unittest.TestCase):
         self.assertEqual(hour["oiseaux_100h"], round(360000 / 2211.535, 2))
         birds, = self.stats.units(t, end, camera="a", species="oiseau")
         self.assertEqual(birds["passages_100h"], round(360000 / 5811.535, 2))
+
+
+class Solar(ActivityFixture):
+    """Synthèses 6.8 sur les mêmes données que les exports horaires."""
+
+    def cycles(self, a, b, night=False, **filters):
+        name = "Nuits" if night else "Journées solaires"
+        for sheet, columns, rows in export.tables(self.stats, since=a, until=b, camera="a", **filters):
+            if sheet == name:
+                data = list(rows)
+                keys = [c[0] for c in columns]
+                self.assertEqual(len(keys), len(set(keys)))
+                for row in data:
+                    self.assertFalse(row.keys() - set(keys))
+                return data
+        self.fail(name)
+
+    def test_nuit_minuit_et_suites(self):
+        t = self.t
+        a, b = t - 43200, t + 43200
+        self.state(a, b)
+        self.event("a", t - 300, "souris", deleted=True)
+        self.event("suite", t + 30, "souris", "a")
+        self.event("b", t + 300, "oiseau")
+        night, = self.cycles(a, b, True)
+        self.assertEqual(night["date"], dt.date(2026, 1, 1))
+        self.assertEqual(night["partielle"], "non")
+        self.assertEqual((night["passages"], night["nuit_passages"]), (2, 2))
+        self.assertEqual((night["oiseaux"], night["rongeurs"]), (1, 1))
+        self.assertEqual(night["premier"], "2026-01-01T23:55:00+01:00")
+        self.assertEqual(night["dernier"], "2026-01-02T00:05:00+01:00")
+        self.assertAlmostEqual(night["soir_s"] + night["nuit_s"] + night["matin_s"],
+                               night["observation_s"], places=4)
+        self.assertAlmostEqual(night["levee_s"] + night["couchee_s"], night["observation_s"], places=4)
+        self.assertAlmostEqual(night["nuit_levee_s"] + night["nuit_couchee_s"], night["nuit_s"], places=4)
+        self.assertEqual((night["nuit_levee_passages"] or 0) + (night["nuit_couchee_passages"] or 0), 2)
+        self.assertEqual(self.cycles(t, b, True)[0]["passages"], 1)
+        self.db.tag_by_user("b", "false")
+        self.assertEqual(self.cycles(a, b, True)[0]["passages"], 1)
+        self.db.tag_by_user("b", "herisson")
+        self.assertEqual(self.cycles(a, b, True)[0]["autres"], 1)
+
+    def test_journee_et_bornes(self):
+        a, b = self.t, self.t + 86400
+        self.state(a, b)
+        day, = self.cycles(a, b)
+        rise = dt.datetime.fromisoformat(day["debut_utc"]).timestamp()
+        setting = dt.datetime.fromisoformat(day["fin_utc"]).timestamp()
+        self.event("avant", rise - 60, "rougegorge")
+        self.event("lever", rise, "rougegorge")
+        self.event("milieu", rise + 7200, "souris")
+        self.event("soir", setting - 600, "rougegorge")
+        self.event("coucher", setting, "oiseau")
+        day, = self.cycles(a, b)
+        self.assertEqual([day[k + "_passages"] for k in ("debut", "milieu", "fin")], [1, 1, 1])
+        self.assertEqual(day["espece_rougegorge_apres_h"], 0)
+        self.assertAlmostEqual(day["espece_rougegorge_avant_h"], 1 / 6, places=4)
+        self.assertEqual(day["debut_espece_rougegorge"], 1)
+        self.assertEqual(day["fin_espece_rougegorge"], 1)
+        self.assertEqual(day["milieu_rongeurs"], 1)
+        self.assertEqual((day["debut_s"], day["fin_s"]), (7200, 7200))
+        dawn, dusk = self.cycles(a, b, True)
+        self.assertEqual([r["partielle"] for r in (dawn, dusk)], ["oui", "oui"])
+        self.assertEqual((dawn["passages"], dusk["passages"]), (1, 1))
+        self.assertAlmostEqual(sum(r["observation_s"] for r in [dawn, day, dusk]), 86400, places=4)
+        filtered, = self.cycles(a, b, species="rougegorge")
+        self.assertEqual(filtered["passages"], 2)
+        self.assertEqual(filtered["debut_passages_100h"], 50)
+        self.assertEqual(filtered["fin_passages_100h"], 50)
+        partial, = self.cycles(rise + 3600, setting - 3600)
+        self.assertEqual(partial["partielle"], "oui")
+        self.assertEqual((partial["debut_s"], partial["fin_s"]), (3600, 3600))
+
+    def test_meteo_ponderee(self):
+        h = self.t + 12 * 3600
+        a, b = h + 1800, h + 7200
+        self.state(a, h + 3600)
+        self.state(h + 3600, b, "off")
+        series = {"time": [h, h + 3600, h + 7200],
+                  **{var: [10, 25, 30] for var in WEATHER_VARS}}
+        series["precipitation"] = [99, 2, 4]
+        self.stats.store_weather({"hourly": series})
+        row, = self.cycles(a, b)
+        self.assertEqual(row["periode_temperature"], 20)
+        self.assertEqual(row["surveillance_temperature"], 10)
+        self.assertEqual(row["periode_pluie"], 5)
+        self.assertEqual(row["surveillance_pluie"], 1)
+        self.assertEqual(row["surveillance_pct"], 33.33)
+        self.db._sql("UPDATE weather SET precip=NULL WHERE hour=?", (b,))
+        row, = self.cycles(a, b)
+        self.assertEqual(row["periode_meteo"], "partielle")
+        self.assertIsNone(row.get("periode_pluie"))
+        self.assertEqual(row["surveillance_pluie"], 1)
+
+    def test_couverture_inconnue_arret_et_historique(self):
+        a, b = self.t + 12 * 3600, self.t + 14 * 3600
+        self.event("hors", a + 1, "souris")
+        row, = self.cycles(a, b)
+        self.assertIsNone(row["observation_s"])
+        self.assertEqual(row["passages"], 1)
+        self.db._sql("INSERT INTO observation(camera,start,end) VALUES ('a',?,?)", (a+60, b))
+        row, = self.cycles(a, b)
+        self.assertIsNone(row["passages_100h"])
+        self.assertIsNone(row["rongeurs_100h"])
+        self.state(a + 86400, b + 86400, "off")
+        row, = self.cycles(a + 86400, b + 86400)
+        self.assertEqual(row["observation_s"], 0)
+        self.assertIsNone(row["passages"])
+        self.assertIsNone(row["passages_100h"])
+
+    def test_changements_heure(self):
+        for date, hours in [(dt.date(2026, 3, 28), 23), (dt.date(2026, 10, 24), 25)]:
+            a = self.stats.boundary(date, 12)
+            b = self.stats.boundary(date + dt.timedelta(days=1), 12)
+            self.state(a, b)
+            night, = self.cycles(a, b, True)
+            self.assertNotEqual(night["debut_local"][-6:], night["fin_locale"][-6:])
+            total = sum(day["observation_s"] for day in self.cycles(a, b)) + night["observation_s"]
+            self.assertAlmostEqual(total, hours * 3600, places=4)
+
+    def test_exports_deux_modes(self):
+        a, b = self.t, self.t + 86400
+        self.state(a, b)
+        for period, civil in (("day", "Jours"), ("night", "Nuits civiles")):
+            self.stats.period = period
+            filters = dict(since=a, until=b, camera="a")
+            files = export.csv_files(self.stats, **filters)
+            self.assertIn("nuits.csv" if period == "night" else "jours.csv", files)
+            for name in ("nuits_solaires", "journees_solaires"):
+                self.assertEqual(files[name + ".csv"], export.single_csv(self.stats, name, **filters))
+            with zipfile.ZipFile(io.BytesIO(export.ods_bytes(self.stats, **filters))) as z:
+                tables = ElementTree.fromstring(z.read("content.xml")).findall(".//{*}table")
+                self.assertEqual([next(iter(t.attrib.values())) for t in tables],
+                                 ["Passages", "Heures", civil, "Journées solaires", "Nuits", "Notice"])
+
+    def test_lune_et_interruption_en_nuit_profonde(self):
+        t = self.t
+        a, b = t - 3600, t + 3600
+        self.state(a, t - 1800)
+        self.state(t - 1800, t, "off")
+        self.state(t, b)
+        self.event("avant", t - 2700, "souris")
+        self.event("apres", t + 900, "souris")
+        with patch("astro.moon_altitude", lambda ts, *_: ts - t):
+            row, = self.cycles(a, b, True)
+        self.assertAlmostEqual(row["nuit_couchee_s"], 1800, places=4)
+        self.assertAlmostEqual(row["nuit_levee_s"], 3600, places=4)
+        self.assertEqual(row["nuit_levee_passages_100h"], 100)
+        self.assertEqual(row["nuit_couchee_passages_100h"], 200)
+        self.assertEqual(row["nuit_levee_espece_souris"], 1)
+
+    def test_site_et_coordonnees_absentes(self):
+        from dataclasses import replace
+
+        a = self.t + 43200
+        self.state(a, a + 3600)
+        self.event("a", a + 900, "souris")
+        self.event("b", a + 1800, "oiseau")
+        self.stats.sites.append(replace(self.stats.site, id=2, start=a + 1800, name="Bois"))
+        rows = self.cycles(a, a + 3600)
+        self.assertEqual([(r["site"], r["observation_s"], r["passages"]) for r in rows],
+                         [("Site", 1800, 1), ("Bois", 1800, 1)])
+        self.stats.sites = [replace(self.stats.site, lat=None, lon=None)]
+        self.assertEqual(self.cycles(a, a + 3600), [])
+        self.assertEqual(self.cycles(a, a + 3600, True), [])
+        self.assertEqual(self.hours(a, a + 3600, camera="a")[0]["passages"], 2)
+
+    def test_api_solaire_et_compatibilite(self):
+        self.stats.period = "night"
+        app = create_app(dict(cfg={"cameras": [{"id": "a"}]}, manager=None, settings=self.settings,
+                              storage=self.db, detectors={}, recorder=None, stats=self.stats,
+                              species=self.species, analyzer=None))
+        app.testing = True
+        client = app.test_client()
+        a = self.t + 43200
+        b = a + 86400
+        self.state(a, b)
+        self.event("oiseau", a + 30, "rougegorge")
+        self.event("souris", a + 43200, "souris")
+        files = export.csv_files(self.stats, since=a, until=b, camera="a", species="souris")
+        for table in ("journees_solaires", "nuits_solaires", "nuits"):
+            url = f"/api/export.csv?depuis=2026-01-02&jusqu=2026-01-02&camera=a&retenus=souris&table={table}"
+            self.assertEqual(client.get(url).data, files[table + ".csv"])
+
+    def test_concordance_sur_deux_jours(self):
+        a, b = self.t, self.t + 172800
+        self.state(a, a + 30000)
+        self.state(a + 30000, a + 42000, "off")
+        self.state(a + 42000, b)
+        for i in range(24):
+            self.event(str(i), a + i * 7200, "souris" if i % 2 else "oiseau")
+        filters = dict(since=a, until=b, camera="a")
+        files = export.csv_files(self.stats, **filters)
+        self.assertEqual(files, export.csv_files(self.stats, **filters))
+
+        def totals(name, *keys):
+            rows = list(csv.DictReader(io.StringIO(files[name + ".csv"].decode())))
+            return [sum(float(row[key] or 0) for row in rows) for key in keys]
+
+        keys = ("passages", "oiseaux", "rongeurs", "observation_s")
+        hours = totals("heures", *keys)
+        days = totals("journees_solaires", *keys)
+        nights = totals("nuits_solaires", *keys)
+        for expected, day, night in zip(hours, days, nights):
+            self.assertAlmostEqual(expected, day + night, places=4)
+        self.assertAlmostEqual(days[-1], totals("heures", "jour_s")[0], places=3)

@@ -687,7 +687,7 @@
   exportDialog.addEventListener("change", exportUrl);
   const night = RW.unitWord() === "nuit";
   document.querySelectorAll(".unit-word").forEach(el => { el.textContent = RW.unitWord(); });
-  document.querySelectorAll(".unit-sheet").forEach(el => { el.textContent = night ? "Nuits" : "Jours"; });
+  document.querySelectorAll(".unit-sheet").forEach(el => { el.textContent = night ? "Nuits civiles" : "Jours"; });
   if (night) {
     $ex("ex-period").options[0].text = "7 dernières nuits";
     $ex("ex-period").options[1].text = "30 dernières nuits";

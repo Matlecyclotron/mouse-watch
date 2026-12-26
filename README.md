@@ -60,8 +60,8 @@ Raspberry Pi + camera          Debian server                                   B
 ## Installing or upgrading (Debian 12 or 13)
 
 ```bash
-curl -L -o mouse-watch-6.7.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.7.0.tar.gz
-tar xzf mouse-watch-6.7.0.tar.gz && cd mouse-watch-6.7.0
+curl -L -o mouse-watch-6.8.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.8.0.tar.gz
+tar xzf mouse-watch-6.8.0.tar.gz && cd mouse-watch-6.8.0
 sudo ./install.sh            # or: sudo ./install.sh --sans-ia (without AI)
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -72,7 +72,7 @@ Git on the server, after `gh auth login`:
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v6.7.0
+cd mouse-watch && git checkout v6.8.0
 ```
 
 Then open `http://<server-address>:8080/`.
@@ -369,13 +369,13 @@ the model, and the date of the last update.
 The **Télécharger les données** (download data) button on the Passages page
 lets you choose the period, camera, passages to keep and format:
 
-- **LibreOffice spreadsheet (.ods)**: a workbook with four sheets,
+- **LibreOffice spreadsheet (.ods)**: a workbook with six sheets,
   *Passages* (one row per passage, with the species and its Latin name, who
   tagged it, the detector's verdict and the species suggested by the
   identification with its confidence), *Heures* (one row per hour and camera),
-  *Jours* or *Nuits* (one row per day or night,
+  *Jours* or *Nuits civiles* (one row per day or night,
   including those with no passage, with passages per species, a presence
-  split into several pieces counting as one) and *Notice*
+  split into several pieces counting as one), *Journées solaires*, *Nuits* and *Notice*
   (meaning of each column);
 - **CSV (.zip)**: the same tables as text files.
 
@@ -390,6 +390,35 @@ the *Notice* sheet and `LISEZMOI.txt` describe them.
 
 A passage measures activity, not a number of animals: the same animal may
 pass several times, and entering cannot be told apart from leaving.
+
+### Solar days and nights since 6.8
+
+Both tables are available in either `activity.period` mode. Day mode retains
+*Jours*. Night mode retains the noon-to-noon summary under *Nuits civiles*
+(`nuits.csv`, `table=nuits`).
+
+- **Journées solaires** (`journees_solaires.csv`, `table=journees_solaires`)
+  runs from sunrise inclusive to sunset exclusive. The first and last two
+  hours are measured from the actual solar boundaries. They overlap on
+  days shorter than four hours.
+- **Nuits** (`nuits_solaires.csv`, `table=nuits_solaires`) runs from sunset
+  inclusive to the next sunrise exclusive, dated by sunset. Evening and morning
+  twilight flank deep night (sun below −12°). Compare moon up (positive altitude)
+  and moon down across the whole night or within deep night alone. These
+  comparisons overlap.
+
+Each row covers one camera and site. Date filters, export time and site changes
+clip the window. One civil date can include the end of one night and the start
+of the next, both flagged as partial. Local times include the UTC offset.
+The monitoring history has its own coverage indicator. Cycles without site
+coordinates or computable solar boundaries are omitted.
+
+First and last visits and their offsets are provided overall and by species.
+Filter by species for its rates in each window. Weather summaries cover the
+included window and monitored seconds separately. Values are assumed constant
+and rainfall evenly distributed within each UTC hour. Missing data during any
+part of the relevant time leaves the corresponding aggregate blank. Upgrading
+from 6.7 requires no database migration or configuration changes.
 
 ### Hourly activity since 6.7
 
@@ -549,6 +578,7 @@ curl http://localhost:8080/healthz
 | `settings.py` | interface settings (`settings.json`) |
 | `recording.py` | video clips, cut from MediaMTX continuous recording |
 | `surveillance.py` | camera state history |
+| `solar.py` | solar day and night summaries |
 | `activity.py` | monitoring intervals and hourly summaries |
 | `stats.py` | observation periods, weather, activity data tables |
 | `astro.py` | sun and moon, computed locally |

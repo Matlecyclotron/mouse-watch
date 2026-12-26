@@ -331,10 +331,27 @@ lignes horaires concordent avec les synthèses des 31 journées exportées.
 **Suivi.** Vérifier la première journée complète du journal de surveillance
 et la copie automatique de `heures.csv` sur le NAS.
 
-## Versions 6.8 et 6.9 — Suivi des oiseaux et des rongeurs
+## Version 6.8 (à valider sur le serveur) — Journées solaires et nuits
 
-- 6.8 — Journées solaires et nuits du coucher au lever.
-- 6.9 — Validation croisée des exports, performances et documentation.
+Deux nouvelles synthèses par caméra dans les exports ODS et CSV. Journées
+solaires détaille le début et la fin du jour. Nuits rattache chaque nuit au
+coucher et distingue les crépuscules, la nuit profonde et les temps avec ou
+sans lune levée. Les conditions météo sont pondérées sur la période retenue
+et sur les seuls intervalles surveillés.
+
+**Essais locaux.** Limites de l’export, changements d’heure et de site,
+passages autour de minuit, corrections, pluie et interruptions. Relecture
+des six feuilles dans LibreOffice. Les 234 segments de l’export 6.7 rejoués
+avec les coordonnées d’exemple donnent 233 présences au total.
+
+**Sur le serveur.** Comparer les totaux et les durées des deux feuilles
+solaires avec Heures sur la même période. Vérifier les nuits partielles aux
+bornes et les deux nouveaux CSV dans le dossier du NAS.
+
+## Version 6.9 — Validation croisée des exports, performances et documentation
+
+Comparer les exports sur plusieurs mois entre caméras, vérifier les durées
+et les taux après correction des espèces et mesurer le coût des exports complets.
 
 ## Version 7 : page Statistiques
 

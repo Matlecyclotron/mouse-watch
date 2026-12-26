@@ -377,7 +377,7 @@ class Stats(threading.Thread):
             rows.append((int(hour), *values, self.site.id, self.weather_model))
         return self.storage.save_weather(rows)
 
-    def _weather_at(self, ts: float) -> dict:
+    def weather_hour(self, ts: float) -> dict:
         """Météo de l'heure du passage. Les précipitations d'Open-Meteo sont le
         cumul de l'heure précédant chaque horodatage : on lit donc l'heure suivante."""
         hour = int(ts // 3600) * 3600
@@ -385,11 +385,15 @@ class Stats(threading.Thread):
             "SELECT * FROM weather WHERE site=? AND hour IN (?,?)",
             (self.site_at(ts).id, hour, hour + 3600), fetch=True))
         cur, nxt = rows.get(hour), rows.get(hour + 3600)
-        return {"temperature": _round(cur[1]) if cur else None,
-                "humidite": _round(cur[2], 0) if cur else None,
-                "pluie": _round(nxt[3]) if nxt else None,
-                "nuages": _round(cur[4], 0) if cur else None,
-                "vent": _round(cur[5]) if cur else None}
+        return {"temperature": cur[1] if cur else None,
+                "humidite": cur[2] if cur else None,
+                "pluie": nxt[3] if nxt else None,
+                "nuages": cur[4] if cur else None,
+                "vent": cur[5] if cur else None}
+
+    def _weather_at(self, ts: float) -> dict:
+        return {key: _round(value, 0 if key in ("humidite", "nuages") else 1)
+                for key, value in self.weather_hour(ts).items()}
 
     def _weather_between(self, a: float, b: float) -> dict:
         first, end = math.floor(a / 3600) * 3600, math.ceil(b / 3600) * 3600
