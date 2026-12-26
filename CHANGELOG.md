@@ -1,6 +1,6 @@
 # Historique des versions
 
-## 6.8.0 — 2026-12-19
+## 6.8.0 — 2026-12-26
 
 - Nouvelles feuilles Journées solaires et Nuits dans les exports ODS, avec
   leurs équivalents `journees_solaires.csv` et `nuits_solaires.csv` dans le
