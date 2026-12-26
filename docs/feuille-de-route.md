@@ -353,7 +353,7 @@ Les taux et les périodes partielles aux bornes de l’export ont été vérifi�
 **Suivi.** Vérifier la copie automatique de `journees_solaires.csv` et
 `nuits_solaires.csv` sur le NAS.
 
-## Version 6.9 (à valider sur le serveur) — Validation croisée des exports et performances
+## Version 6.9 (livrée) — Validation croisée des exports et performances
 
 **Essais locaux du 26 décembre 2026.** Sur 90 jours simulés et deux caméras,
 les 4 320 présences et les secondes surveillées concordent entre les synthèses
@@ -377,9 +377,16 @@ le pic passe d’environ 86 à 76 Mio pour le ZIP et de 82 à 77 Mio pour l’OD
 La génération prend environ 0,8 s et 1,1 s respectivement. Les contenus
 décompressés restent identiques à ceux de la 6.8 en modes jour et nuit.
 
-**Sur le serveur.** Comparer les totaux et les taux de l’ODS et du ZIP sur
-les mêmes dates révolues, puis vérifier les CSV après la copie quotidienne
-sur le NAS. Mesurer séparément le temps de téléchargement si nécessaire.
+**Validation sur le serveur Debian le 26 décembre 2026.** L’export ODS de
+14 h 32 contient 268 segments pour 267 présences, dont 203 de jour et 64
+de nuit. Les décomptes des 1 119 lignes horaires, des 38 journées civiles,
+des 47 journées solaires et des 47 nuits concordent. Les durées surveillées
+cumulées des synthèses horaires et solaires diffèrent de 6 microsecondes.
+Les 4 303 taux horaires et solaires renseignés ont été recalculés sans écart
+à la précision affichée.
+
+**Suivi.** Comparer l’ODS et le ZIP du serveur sur les mêmes dates révolues
+et vérifier les CSV après la copie quotidienne sur le NAS.
 
 ## Version 7 : page Statistiques
 
