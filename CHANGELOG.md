@@ -1,6 +1,14 @@
 # Historique des versions
 
-## 6.10.0 — En préparation
+## 7.0.0 — 2027-01-01
+
+- Nouvelle page Statistiques avec filtres par dates, caméra et espèce.
+  Décompte des présences, heures surveillées, taux pour 100 heures,
+  répartition par marquage et comparaison des caméras.
+- Détail par jour ou nuit civile avec premiers et derniers passages.
+  Les exports ODS et CSV reprennent les filtres de la page.
+
+### Conservation des vidéos des fausses alertes (travaux de la branche 6.10)
 
 - Après confirmation d’une fausse alerte manuelle, suppression immédiate
   des extraits vidéo des segments marqués. Photos, vignettes et fiches conservées.

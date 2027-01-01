@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Statistiques{% endblock %}
+{% macro number(value) -%}
+  {{ ("%.2f"|format(value))|replace(".", ",") if value is not none else "—" }}
+{%- endmacro %}
+{% macro hours(seconds) -%}
+  {{ number(seconds / 3600) if seconds is not none else "—" }}
+{%- endmacro %}
+{% block body %}
+<main class="wrap stack stats">
+  <div class="row">
+    <h1>Statistiques</h1>
+    <span class="spacer"></span>
+    {% if not error %}
+    <a class="btn" aria-label="Télécharger l’ODS" href="{{ url_for('api_export', **query) }}">ODS</a>
+    <a class="btn" href="{{ url_for('api_export', format='csv', **query) }}">CSV (ZIP)</a>
+    {% endif %}
+  </div>
+  <form class="card card-pad stats-filters" method="get">
+    <label>Du<input class="btn" type="date" name="depuis" value="{{ query.depuis }}" max="{{ today }}" required></label>
+    <label>Au inclus<input class="btn" type="date" name="jusqu" value="{{ query.jusqu }}" max="{{ today }}" required></label>
+    <label class="stats-choice">Caméra<select class="btn" name="camera">
+      <option value="">Toutes</option>
+      {% for id, name in cameras.items() %}
+      <option value="{{ id }}" {% if query.camera == id %}selected{% endif %}>{{ name }}</option>
+      {% endfor %}
+    </select></label>
+    <label class="stats-choice">Espèce<select class="btn" name="retenus">
+      <option value="tous">Toutes</option>
+      <option value="identifies" {% if query.retenus == 'identifies' %}selected{% endif %}>Marquages renseignés</option>
+      {% for item in choices %}
+      <option value="{{ item.key }}" {% if query.retenus == item.key %}selected{% endif %}>{{ item.name }}</option>
+      {% endfor %}
+    </select></label>
+    <button class="btn primary">Appliquer</button>
+    <a href="/statistiques">Réinitialiser</a>
+  </form>
+  {% if error %}
+  <p role="alert">{{ error }}</p>
+  {% else %}
+  <div class="muted small">
+    {% if unit == "nuit" %}Chaque nuit civile va de midi au lendemain midi et porte la date du soir.
+    {% else %}Les jours civils vont de minuit à minuit.{% endif %}
+    Une présence peut regrouper plusieurs extraits. Un même animal peut passer plusieurs fois.
+  </div>
+  <div class="stats-metrics">
+    <div class="card card-pad">Présences<strong>{{ data.count }}</strong></div>
+    <div class="card card-pad">Heures surveillées<strong>{{ hours(data.seconds) }}</strong></div>
+    <div class="card card-pad">Présences pour 100 h<strong>{{ number(data.rate) }}</strong></div>
+  </div>
+  {% if not data.rows %}
+  <p role="status">Aucune donnée de surveillance ni présence pour cette sélection.</p>
+  {% else %}
+  <div class="stats-columns">
+    <section class="card card-pad stack">
+      <h2>Répartition des présences</h2>
+      {% if data.labels %}
+      <ol class="stats-ranking">
+        {% for label, count in data.labels %}
+        <li><span>{{ label }}</span><b>{{ count }}</b>
+          <span class="stats-track" aria-hidden="true"><span style="width:{{ 100 * count / data.count }}%"></span></span>
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}<span class="muted">Aucune présence correspondant au filtre.</span>{% endif %}
+    </section>
+    <section class="card card-pad stack">
+      <h2>Surveillance par caméra</h2>
+      <div class="stats-scroll" tabindex="0" role="region" aria-label="Comparaison des caméras">
+        <table>
+          <thead><tr><th>Caméra</th><th>Présences</th><th>Heures</th><th>Pour 100 h</th></tr></thead>
+          <tbody>{% for cam in data.cameras %}
+            <tr><th scope="row">{{ cam.name }}<small>Couverture {{ cam.quality }}</small></th>
+              <td>{{ cam.count }}</td><td>{{ hours(cam.seconds) }}</td><td>{{ number(cam.rate) }}</td></tr>
+          {% endfor %}</tbody>
+        </table>
+      </div>
+      <div class="muted small">Les heures surveillées se cumulent entre caméras. Le taux reste vide si la durée est nulle, si la couverture est incomplète ou si une présence débute hors surveillance.
+      {% if data.historical %}Les durées historiques sont approximatives.{% endif %}</div>
+    </section>
+  </div>
+  <section class="card card-pad stack">
+    <h2>Détail par {{ unit }} et par caméra</h2>
+    <div class="stats-scroll" tabindex="0" role="region" aria-label="Détail des présences">
+      <table>
+        <thead><tr><th>Date</th><th>Site · Caméra</th><th>Présences</th><th>Heures</th><th>Pour 100 h</th><th>Premier passage</th><th>Dernier passage</th><th>Couverture</th></tr></thead>
+        <tbody>{% for row in data.rows|sort(attribute=unit, reverse=true) %}
+        <tr><th scope="row">{{ row[unit].strftime('%d/%m/%Y') }}</th><td>{{ row.site }} · {{ row.camera }}</td>
+          <td>{{ row.passages if row.passages is not none else "—" }}</td>
+          <td>{{ number(row.observation_h) }}</td><td>{{ number(row.passages_100h) }}</td>
+          <td>{{ row.premier_passage or "—" }}</td><td>{{ row.dernier_passage or "—" }}</td><td>{{ row.couverture }}</td></tr>
+        {% endfor %}</tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+  {% endif %}
+</main>
+{% endblock %}

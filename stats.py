@@ -24,6 +24,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import Counter
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo
 
@@ -573,6 +574,38 @@ class Stats(threading.Thread):
                     row.update({"h_apres_lever": rel_begin, "h_avant_coucher": rel_end})
             row.update(self._weather_at(ts))
             yield row
+
+    def dashboard(self, since, until, camera=None, species=None):
+        """Même sélection que les exports, avec cumul des secondes avant arrondi."""
+        end = min(until, time.time())
+        cameras = [camera] if camera else list(self.names)
+        _, events = self.export_events(since, end, camera, species)
+        events = [ev for ev in events if ev["camera"] in cameras]
+        timelines = {cid: activity.Timeline(self.storage, cid, since, end) for cid in cameras}
+        rows = self.units(since, end, camera, species, events, timelines)
+        names = self._species_names()
+        counts = Counter(ev["tag"] for ev in events)
+        labels = [(names.get(k, k), n) for k, n in counts.most_common()]
+        by_camera = Counter(ev["camera"] for ev in events)
+        outside = {ev["camera"] for ev in events
+                   if ev["start"] not in timelines[ev["camera"]].observed}
+        summary = []
+        total = 0.
+        reliable = True
+        historical = False
+        for cid, timeline in timelines.items():
+            seconds, quality = timeline.coverage(since, end)
+            total += seconds or 0
+            historical |= quality == "historique"
+            reliable &= quality in ("complète", "historique") and cid not in outside
+            summary.append(dict(name=self.names[cid], count=by_camera[cid],
+                                seconds=seconds, quality=quality,
+                                rate=None if cid in outside else
+                                activity.rate(by_camera[cid], seconds, quality)))
+        return dict(count=len(events), labels=labels, cameras=summary, rows=rows,
+                    historical=historical, seconds=total if any(
+                        c["seconds"] is not None for c in summary) else None,
+                    rate=activity.rate(len(events), total, "complète") if reliable else None)
 
     def units(self, since=None, until=None, camera=None, species=None, events=None,
               timelines=None) -> list:

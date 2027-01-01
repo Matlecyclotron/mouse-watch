@@ -3,12 +3,16 @@
 
 ## Point de départ
 
-Les versions 3 à 6.5 sont livrées et fusionnées dans la branche principale ; la dernière publiée sur GitHub (dépôt mouse-watch) est la 6.5.0. La souris ayant quitté son terrier, l'outil s'est ouvert à toute la faune sauvage : la version 6 a apporté le tri automatique par MegaDetector, la version 6.1 le thème sombre, les Réglages en onglets et le mode d'emploi. La version 6.2 a ajouté l'identification des espèces par BioCLIP 2, validée sur le serveur le 4 décembre 2026 . La version 6.3 a ajouté l'application pour téléphone (PWA), accessible par Tailscale, validée le 4 décembre 2026. La version 6.4 corrige l'enregistrement des présences de plus d'une minute, validée sur le serveur le 6 décembre 2026. La version 6.5 regroupe par rôle les commandes de la visionneuse, validée sur le serveur le 6 décembre 2026 ; la photo haute définition prise par le Pi y a été essayée puis écartée. La page Statistiques (version 7) suivra.
+La version 7.0.0 du 1er janvier 2027 réunit la page Statistiques et la gestion
+des vidéos des fausses alertes développée sur la branche 6.10. Les essais
+locaux sont terminés. La validation sur le serveur Debian reste à faire.
+
+La souris ayant quitté son terrier, l'outil s'est ouvert à toute la faune sauvage : la version 6 a apporté le tri automatique par MegaDetector, la version 6.1 le thème sombre, les Réglages en onglets et le mode d'emploi. La version 6.2 a ajouté l'identification des espèces par BioCLIP 2, validée sur le serveur le 4 décembre 2026. La version 6.3 a ajouté l'application pour téléphone (PWA), accessible par Tailscale, validée le 4 décembre 2026. La version 6.4 corrige l'enregistrement des présences de plus d'une minute, validée sur le serveur le 6 décembre 2026. La version 6.5 regroupe par rôle les commandes de la visionneuse, validée sur le serveur le 6 décembre 2026 ; la photo haute définition prise par le Pi y a été essayée puis écartée. Les versions 6.6 à 6.9 ont fiabilisé les durées de surveillance et les exports horaires et solaires.
 
 La version actuelle repose sur deux briques installées sur le serveur Debian :
 
 - **MediaMTX** récupère le flux du Raspberry Pi en RTSP et le rediffuse aux navigateurs en WebRTC (moins d'une seconde de décalage), avec un repli en HLS.
-- **rtsp-web** (Python, Flask, OpenCV) déclare les caméras auprès de MediaMTX, détecte les passages et en enregistre une photo et un extrait vidéo sur le NAS, et sert l'interface : direct, passages, réglages.
+- **rtsp-web** (Python, Flask, OpenCV) déclare les caméras auprès de MediaMTX, détecte les passages et en enregistre une photo et un extrait vidéo sur le NAS, et sert l'interface : direct, passages, statistiques et réglages.
 
 La caméra est une Raspberry Pi Camera Module 2 NoIR. D'abord placée à 20 cm de l'entrée d'un terrier de souris, elle est désormais orientée vers le sol et filme surtout des oiseaux. Aucun achat de caméra n'est prévu pour l'instant.
 
@@ -408,7 +412,7 @@ distincts en prenant `suite_de` si renseigné, sinon `id`. Le 31 décembre,
 quatre suites renvoient à un premier segment de 1 h 42 min 37 s absent du
 détail. Cette présence est bien comptée une seule fois dans les synthèses.
 
-## Version 6.10 (en développement) — Vidéos des fausses alertes
+## Version 6.10 (intégrée à la 7.0) — Vidéos des fausses alertes
 
 Après confirmation manuelle, les vidéos des segments marqués sont supprimées
 dès que possible. En mode `hide`, le délai est de sept jours à partir du
@@ -427,9 +431,21 @@ visionneuse et la sélection groupée ont été vérifiées sur données fictive
 de test la conservation des photos et fiches, la disparition des MP4 sur le
 NAS et le maintien de la vidéo après correction d'une fausse alerte automatique.
 
-## Version 7 : page Statistiques
+## Version 7.0 (livrée) — Tableau de bord Statistiques
 
-Une fois quelques semaines de données réunies, une page de l'interface présente :
+La page présente par défaut les 30 derniers jours ou nuits civiles. Les
+filtres de dates, caméra et espèce sont communs avec les téléchargements
+ODS et CSV. Elle regroupe les présences par marquage, compare les caméras
+et détaille les premières et dernières observations par jour ou nuit.
+Le taux global est calculé avant arrondi sur les secondes cumulées.
+
+**Essais locaux.** Deux caméras sur sept jours simulés donnent 336 présences
+pour 336 heures de surveillance. Contrôles des corrections, des segments,
+des données absentes ou partielles et du rattachement à la nuit précédente.
+
+## Suite prévue pour la version 7
+
+Les évolutions envisagées comprennent
 
 - le nombre de passages par jour (ou par nuit) et par espèce, rapporté aux heures d'observation, avec une moyenne glissante sur sept jours pour la tendance ;
 - un actogramme, graphique classique de l'étude des rythmes animaux : une ligne par jour, un point par passage selon son heure, avec les courbes du lever et du coucher du soleil, filtrable par espèce ;
@@ -487,7 +503,10 @@ La qualité de la détection dépend autant de l'installation que du logiciel ; 
 | Identification des espèces par BioCLIP 2 | Version 6.2 (livrée) | Moyenne | Version 6, environ 5 Go de mémoire vive et d'échange réunies |
 | Application pour téléphone (PWA) via Tailscale | Version 6.3 (livrée) | Faible | Version 6.2, Tailscale avec HTTPS |
 | Présences prolongées filmées sans interruption | Version 6.4 (livrée) | Faible | Version 4 |
-| Page Statistiques (par espèce) | Version 7 | Moyenne | Versions 5 et 6, quelques semaines de données |
+| Visionneuse et commandes de marquage | Version 6.5 (livrée) | Faible | Version 6.4 |
+| Journal de surveillance, synthèses horaires et solaires, exports | Versions 6.6 à 6.9 (livrées) | Moyenne | Version 6.5 |
+| Conservation des vidéos de fausses alertes | Version 6.10 (intégrée à la 7.0) | Faible | Version 6.9 |
+| Tableau de bord Statistiques | Version 7.0 (livrée) | Moyenne | Versions 5 et 6, quelques semaines de données |
 | Historique daté des sites (déplacement de la caméra) | Plus tard | Moyenne | Version 5.2 |
 | Commande de l'éclairage par le Pi | Plus tard | Faible | Relais ou transistor sur le Pi |
 | Plage horaire automatique | Plus tard | Faible | Version 3 (sélecteur) |
