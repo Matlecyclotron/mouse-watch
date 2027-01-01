@@ -1,6 +1,15 @@
 # Historique des versions
 
-## 7.2.0 — En développement
+## 7.3.0 — En développement
+
+- Dans Statistiques, comparaison des premiers et derniers passages aux heures
+  du lever et du coucher. En mode nuit, les repères sont le coucher puis
+  le lever du lendemain.
+- Écarts médians et répartition entre jour, crépuscule et nuit selon les
+  filtres actifs. Les périodes incomplètes restent visibles dans le détail
+  par caméra, hors synthèse.
+
+## 7.2.0 — Validée sur le serveur
 
 - Actogramme dans Statistiques, filtré par dates, caméra et espèce.
   Une ligne par jour ou nuit civile et par site, un point par présence.

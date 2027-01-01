@@ -453,3 +453,18 @@ dl.help-dl dd { margin: 0; }
 @media (max-width: 600px) {
   #actogram-steps .btn { flex: 1; padding: .3rem; justify-content: center; }
 }
+
+/* Premiers et derniers passages par rapport au soleil */
+.solar-panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
+.solar-panels > div { background: var(--surface-2); padding: 1rem; border-radius: 6px; }
+.solar-panels h3 { margin: 0 0 .3rem; font-size: .9rem; font-weight: 500; color: var(--muted); }
+.solar-panels strong { font-size: 1.25rem; }
+.solar-bar { display: flex; height: .65rem; border-radius: 5px; overflow: hidden; margin: 1rem 0 .65rem; }
+.solar-key { display: flex; flex-wrap: wrap; gap: .35rem 1rem; padding: 0; margin: 0; list-style: none; font-size: .87rem; }
+.solar-key li::before { content: ""; display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; margin-right: .4rem; }
+.solar-bar span:first-child, .solar-key li:first-child::before { background: var(--warn); }
+.solar-bar span:nth-child(2), .solar-key li:nth-child(2)::before { background: var(--online); }
+.solar-bar span:last-child, .solar-key li:last-child::before { background: var(--accent); }
+@media (max-width: 760px) {
+  .solar-panels { grid-template-columns: 1fr; gap: .75rem; }
+}

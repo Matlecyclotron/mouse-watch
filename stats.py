@@ -26,6 +26,7 @@ import urllib.parse
 import urllib.request
 from collections import Counter
 from dataclasses import dataclass
+from statistics import median
 from zoneinfo import ZoneInfo
 
 import activity
@@ -575,6 +576,21 @@ class Stats(threading.Thread):
             row.update(self._weather_at(ts))
             yield row
 
+    def _solar_summary(self, rows):
+        """Une observation par période civile, par site et par caméra."""
+        selected = [r for r in rows if r.get("solar_valid")]
+        if not selected:
+            return []
+        marks = ("coucher", "lever") if self.period == "night" else ("lever", "coucher")
+        result = []
+        for key, mark in zip(("first", "last"), marks):
+            values = [r[key] for r in selected]
+            phases = Counter(v["phase"] for v in values)
+            result.append(dict(mark=mark, count=len(values),
+                               offset=median(v["offset"] for v in values),
+                               phases=[(phase, phases[phase]) for phase in ("jour", "crépuscule", "nuit")]))
+        return result
+
     def dashboard(self, since, until, camera=None, species=None):
         """Même sélection que les exports, avec cumul des secondes avant arrondi."""
         end = min(until, time.time())
@@ -606,6 +622,7 @@ class Stats(threading.Thread):
                                 activity.rate(by_camera[cid], seconds, quality)))
         return dict(count=len(events), labels=labels, cameras=summary, rows=rows,
                     series=activity.daily_series(samples), actogram=actogram,
+                    solar_summary=self._solar_summary(rows),
                     historical=historical, seconds=total if any(
                         c["seconds"] is not None for c in summary) else None,
                     rate=activity.rate(len(events), total, "complète") if reliable else None)
@@ -699,6 +716,12 @@ class Stats(threading.Thread):
                     "dernier_passage": _local_time(times[-1], site.zone) if times else None,
                     "reglages_modifies": "oui" if timelines[cid].changed(a, b) else "non",
                 }
+                if samples is not None and times and begin is not None and end is not None:
+                    # Écarts signés en secondes réelles, même au changement d'heure.
+                    for key, ts, mark in (("first", times[0], begin), ("last", times[-1], end)):
+                        row[key] = dict(offset=ts - mark, phase=astro.period(ts, site.lat, site.lon))
+                    row["solar_valid"] = (covered and coverage == "complète" and
+                                          a == start.timestamp() and b == nxt.timestamp())
                 if begin and end:
                     active = timelines[cid].coverage(left, right)[0] if left < right else None
                     row.update({

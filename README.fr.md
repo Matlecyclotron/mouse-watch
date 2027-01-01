@@ -58,8 +58,8 @@ Raspberry Pi + caméra          Serveur Debian                                  
 ## Installation ou mise à jour (Debian 12 ou 13)
 
 ```bash
-curl -L -o mouse-watch-7.2.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v7.2.0.tar.gz
-tar xzf mouse-watch-7.2.0.tar.gz && cd mouse-watch-7.2.0
+curl -L -o mouse-watch-7.3.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v7.3.0.tar.gz
+tar xzf mouse-watch-7.3.0.tar.gz && cd mouse-watch-7.3.0
 sudo ./install.sh            # ou : sudo ./install.sh --sans-ia
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -70,7 +70,7 @@ passez par Git sur le serveur, après `gh auth login` :
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v7.2.0
+cd mouse-watch && git checkout v7.3.0
 ```
 
 Ouvrez ensuite `http://<adresse-du-serveur>:8080/`.
@@ -378,6 +378,19 @@ changent de date, gauche et droite parcourent les présences de la ligne,
 y compris les points superposés. Le détail indique l’espèce, la caméra et
 le décalage UTC. Les boutons de dates parcourent les pages de 31 lignes.
 Une ligne vide peut aussi correspondre à un arrêt de la surveillance.
+
+**Premiers et derniers passages** compare les heures observées au lever
+et au coucher du soleil. Pour une nuit civile, le premier passage est
+comparé au coucher du soir et le dernier au lever du lendemain. Le détail
+par caméra donne les écarts à la minute près et indique la phase solaire.
+
+Les deux graphiques montrent l’écart médian et la répartition entre jour,
+crépuscule et nuit. Chaque ligne retenue représente une période civile
+par site et caméra avec au moins une présence. La période doit être terminée,
+avec un journal complet, des repères solaires et toutes les présences sous
+surveillance. Un arrêt enregistré peut donc limiter les observations.
+Les lignes hors synthèse restent consultables. Une présence unique fournit
+les deux horaires. Les filtres de la page s’appliquent à ces calculs.
 
 ## Données d'activité
 

@@ -60,8 +60,8 @@ Raspberry Pi + camera          Debian server                                   B
 ## Installing or upgrading (Debian 12 or 13)
 
 ```bash
-curl -L -o mouse-watch-7.2.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v7.2.0.tar.gz
-tar xzf mouse-watch-7.2.0.tar.gz && cd mouse-watch-7.2.0
+curl -L -o mouse-watch-7.3.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v7.3.0.tar.gz
+tar xzf mouse-watch-7.3.0.tar.gz && cd mouse-watch-7.3.0
 sudo ./install.sh            # or: sudo ./install.sh --sans-ia (without AI)
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -72,7 +72,7 @@ Git on the server, after `gh auth login`:
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v7.2.0
+cd mouse-watch && git checkout v7.3.0
 ```
 
 Then open `http://<server-address>:8080/`.
@@ -365,6 +365,18 @@ Tap a row to inspect the nearest point. Use the up and down arrows to change
 dates and the left and right arrows to browse visits, including overlapping
 points. Details include the species, camera and UTC offset. The date buttons
 page through groups of 31 rows. An empty row may reflect a monitoring gap.
+
+**Premiers et derniers passages** compares the first and last visit with
+sunrise and sunset. For a noon-to-noon night, the references are sunset
+and the following sunrise. The camera table shows offsets rounded to the
+nearest minute and the solar phase.
+
+The two charts show median offsets and counts by daylight, twilight and
+night. Each eligible row represents one completed period per site and camera
+with at least one visit, a complete status log, known solar times and all
+visits within monitoring intervals. Recorded downtime can still limit
+observations. Excluded rows remain visible. A single visit supplies both
+times. Dashboard filters apply to this analysis.
 
 ## Activity data
 

@@ -6,6 +6,18 @@
 {% macro hours(seconds) -%}
   {{ number(seconds / 3600) if seconds is not none else "—" }}
 {%- endmacro %}
+{% macro relative(seconds, mark) -%}
+  {% set minutes = (seconds|abs / 60)|round|int %}
+  {% if minutes == 0 %}Au {{ mark }}
+  {% else %}{% if minutes >= 60 %}{{ minutes // 60 }} h {% endif %}{% if minutes % 60 %}{{ minutes % 60 }} min {% endif %}{{ "avant" if seconds < 0 else "après" }} le {{ mark }}{% endif %}
+{%- endmacro %}
+{% macro passage(row, key, time, mark) -%}
+  {{ time or "—" }}
+  {% if key in row %}
+    <small>{{ relative(row[key].offset, mark) }} · {{ row[key].phase }}</small>
+    <small>{{ mark|capitalize }} à {{ row[mark] }}{% if not row.solar_valid %} · hors synthèse{% endif %}</small>
+  {% endif %}
+{%- endmacro %}
 {% block body %}
 <main class="wrap stack stats">
   <div class="row">
@@ -105,6 +117,39 @@
     </div>
     <script type="application/json" id="actogram-data">{{ data.actogram|tojson }}</script>
   </section>
+  <section class="card card-pad stack solar-summary" aria-labelledby="solar-title">
+    <h2 id="solar-title">Premiers et derniers passages</h2>
+    {% if data.solar_summary %}
+    <div class="solar-panels">
+      {% for edge in data.solar_summary %}
+      <div>
+        <h3>{{ "Premier" if loop.first else "Dernier" }} passage · écart médian</h3>
+        <strong>{{ relative(edge.offset, edge.mark) }}</strong>
+        <div class="solar-bar" aria-hidden="true">
+          {% for phase, count in edge.phases %}
+          <span style="flex: {{ count }}"></span>
+          {% endfor %}
+        </div>
+        <ul class="solar-key">
+          {% for phase, count in edge.phases %}
+          <li>{{ phase|capitalize }} <b>{{ count }}</b></li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="small muted">
+      {% set n = data.solar_summary[0].count %}
+      Synthèse de {{ n }} {{ "ligne" if n == 1 else "lignes" }} du tableau, une par {{ unit }}, site et caméra.
+      Seules les périodes terminées avec journal complet, repères solaires et présences sous surveillance sont retenues.
+      Une présence unique compte comme premier et dernier passage. Le crépuscule inclut l’aube et le soir.
+    </div>
+    {% elif not data.count %}
+    <div class="muted">Aucune présence pour cette sélection.</div>
+    {% else %}
+    <div class="muted">Aucune période terminée ne réunit les présences sous surveillance, un journal complet et les repères solaires. Consultez le détail par caméra ci-dessous.</div>
+    {% endif %}
+  </section>
   <div class="stats-columns">
     <section class="card card-pad stack">
       <h2>Répartition des présences</h2>
@@ -142,7 +187,9 @@
         <tr><th scope="row">{{ row[unit].strftime('%d/%m/%Y') }}</th><td>{{ row.site }} · {{ row.camera }}</td>
           <td>{{ row.passages if row.passages is not none else "—" }}</td>
           <td>{{ number(row.observation_h) }}</td><td>{{ number(row.passages_100h) }}</td>
-          <td>{{ row.premier_passage or "—" }}</td><td>{{ row.dernier_passage or "—" }}</td><td>{{ row.couverture }}</td></tr>
+          <td>{{ passage(row, "first", row.premier_passage, "coucher" if unit == "nuit" else "lever") }}</td>
+          <td>{{ passage(row, "last", row.dernier_passage, "lever" if unit == "nuit" else "coucher") }}</td>
+          <td>{{ row.couverture }}</td></tr>
         {% endfor %}</tbody>
       </table>
     </div>

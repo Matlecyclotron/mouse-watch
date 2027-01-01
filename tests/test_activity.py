@@ -167,6 +167,58 @@ class Dashboard(ActivityFixture):
         self.assertEqual(gap["visits"], [])
         self.assertFalse(gap["observed"])
 
+    def test_reperes_et_crepuscules(self):
+        t = self.t
+        self.state(t, t + 86400)
+        sun = self.stats._unit_sun(self.stats._unit_start(t), self.stats.site)
+        self.event("aube", sun["begin"] - 900, "rougegorge")
+        self.event("soir", sun["end"] + 600, "rougegorge")
+        self.event("rejet", t + 5, "false")
+        data = self.stats.dashboard(t, t + 86400, "a")
+        first, last = data["solar_summary"]
+        self.assertEqual((first["mark"], first["offset"]), ("lever", -900))
+        self.assertEqual((last["mark"], last["offset"]), ("coucher", 600))
+        for edge in (first, last):
+            self.assertEqual(dict(edge["phases"])["crépuscule"], 1)
+        page = self.client().get("/statistiques?depuis=2026-01-02&jusqu=2026-01-02&camera=a").text
+        self.assertIn("15 min avant le lever", page)
+        self.assertIn("10 min après le coucher", page)
+
+    def test_mediane_par_camera_et_filtre(self):
+        t = self.t
+        sun = self.stats._unit_sun(self.stats._unit_start(t), self.stats.site)
+        for cid in ("a", "b"):
+            self.state(t, t + 86400, camera=cid)
+        self.event("a", sun["begin"] + 60, "souris")
+        self.event("b", sun["begin"] + 180, "souris")
+        self.db._sql("UPDATE events SET camera='b' WHERE id='b'")
+        self.event("autre", t + 30, "rougegorge")
+        first, last = self.stats.dashboard(t, t + 86400, species="souris")["solar_summary"]
+        self.assertEqual((first["count"], first["offset"]), (2, 120))
+        self.assertEqual(last["count"], 2)
+
+    def test_synthese_solaire_incomplete(self):
+        t = self.t
+        self.state(t, t + 7200)
+        self.event("a", t + 60, "souris")
+        for end in (t + 7200, t + 86400):
+            data = self.stats.dashboard(t, end, "a")
+            self.assertEqual(data["solar_summary"], [])
+            self.assertFalse(data["rows"][0]["solar_valid"])
+            self.assertIn("first", data["rows"][0])
+
+    def test_nuit_reperes_et_heure_hiver(self):
+        self.stats.period = "night"
+        a = self.stats.boundary(dt.date(2026, 10, 24), 12)
+        b = self.stats.boundary(dt.date(2026, 10, 25), 12)
+        self.state(a, b)
+        self.event("unique", a + 15.5 * 3600, "souris")
+        first, last = self.stats.dashboard(a, b, "a")["solar_summary"]
+        self.assertEqual((first["mark"], last["mark"]), ("coucher", "lever"))
+        sun = self.stats._unit_sun(self.stats._unit_start(a), self.stats.site)
+        self.assertAlmostEqual(first["offset"] - last["offset"], sun["end"] - sun["begin"])
+        self.assertEqual(dict(last["phases"])["nuit"], 1)
+
     def test_segments_et_couverture(self):
         t = self.t
         self.state(t, t + 3600)
