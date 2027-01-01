@@ -23,7 +23,6 @@
       </select>
     </label>
     <button type="button" class="btn" id="select-toggle" aria-pressed="false">Sélectionner</button>
-    <button type="button" class="btn" id="export-open">Télécharger les données</button>
   </div>
   <p class="muted small" id="ai-note" hidden></p>
   <div id="nights" class="stack"></div>
@@ -151,47 +150,6 @@
       <span>Supprimer<span class="long"> le passage</span></span>
     </button>
   </footer>
-</dialog>
-
-<dialog id="export-dialog" aria-labelledby="export-title" style="width:min(560px,96vw)">
-  <div class="card-pad stack" style="gap:.9rem">
-    <h2 id="export-title">Télécharger les données</h2>
-    <p class="muted small" style="margin:0">Comparez les deux premières et les deux dernières heures du jour, puis les nuits avec ou sans lune levée. Les taux tiennent compte du temps surveillé.</p>
-    <label class="field"><span>Période</span>
-      <select id="ex-period" class="btn">
-        <option value="7">7 derniers jours</option>
-        <option value="30" selected>30 derniers jours</option>
-        <option value="all">Tout</option>
-        <option value="custom">Dates au choix</option>
-      </select>
-    </label>
-    <div class="row" id="ex-dates" hidden>
-      <label class="field"><span id="ex-from-label">Du</span><input type="date" id="ex-from" class="btn"></label>
-      <label class="field"><span id="ex-to-label">au</span><input type="date" id="ex-to" class="btn"></label>
-    </div>
-    <label class="field"><span>Caméra</span>
-      <select id="ex-camera" class="btn">
-        <option value="">Toutes</option>
-        {% for c in cameras %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
-      </select>
-    </label>
-    <label class="field"><span>Passages retenus</span>
-      <select id="ex-keep" class="btn">
-        <option value="tous">Tous, sauf les fausses alertes</option>
-        <option value="identifies">Seulement ceux dont l'espèce est indiquée</option>
-      </select>
-    </label>
-    <fieldset class="modes" style="gap:.4rem">
-      <legend style="padding-bottom:.3rem">Format</legend>
-      <label class="row" style="align-items:center;gap:.5rem"><input type="radio" name="ex-format" value="ods" checked> <span>Tableur LibreOffice (.ods) avec Passages, Heures, <span class="unit-sheet">Jours</span>, Journées solaires, Nuits et Notice</span></label>
-      <label class="row" style="align-items:center;gap:.5rem"><input type="radio" name="ex-format" value="csv"> CSV (.zip) : pour les scripts et l'archivage</label>
-    </fieldset>
-    <p class="muted small" style="margin:0" id="ex-status"></p>
-    <div class="row" style="align-items:center">
-      <a class="btn" id="ex-download" href="/api/export">Télécharger</a>
-      <button type="button" class="btn" id="ex-close">Fermer</button>
-    </div>
-  </div>
 </dialog>
 {% endblock %}
 {% block scripts %}

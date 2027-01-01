@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 7.0.1 — En préparation
+
+- Les exports ODS et CSV sont regroupés dans Statistiques. La page Passages
+  conserve le téléchargement des photos et vidéos, à l’unité ou par lot.
+
 ## 7.0.0 — 2027-01-01
 
 - Nouvelle page Statistiques avec filtres par dates, caméra et espèce.

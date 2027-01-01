@@ -443,6 +443,11 @@ Le taux global est calculé avant arrondi sur les secondes cumulées.
 pour 336 heures de surveillance. Contrôles des corrections, des segments,
 des données absentes ou partielles et du rattachement à la nuit précédente.
 
+## Version 7.0.1 (en développement) — Téléchargements
+
+La page Statistiques regroupe les exports ODS et CSV. La page Passages
+reste dédiée à la consultation, au marquage et au téléchargement des médias.
+
 ## Suite prévue pour la version 7
 
 Les évolutions envisagées comprennent

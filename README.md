@@ -60,8 +60,8 @@ Raspberry Pi + camera          Debian server                                   B
 ## Installing or upgrading (Debian 12 or 13)
 
 ```bash
-curl -L -o mouse-watch-7.0.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v7.0.0.tar.gz
-tar xzf mouse-watch-7.0.0.tar.gz && cd mouse-watch-7.0.0
+curl -L -o mouse-watch-7.0.1.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v7.0.1.tar.gz
+tar xzf mouse-watch-7.0.1.tar.gz && cd mouse-watch-7.0.1
 sudo ./install.sh            # or: sudo ./install.sh --sans-ia (without AI)
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -72,7 +72,7 @@ Git on the server, after `gh auth login`:
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v7.0.0
+cd mouse-watch && git checkout v7.0.1
 ```
 
 Then open `http://<server-address>:8080/`.
@@ -387,8 +387,7 @@ the site coordinates, those sent to Open-Meteo, the weather model
 `meteofrance_seamless` for Météo-France), the grid cell actually used by
 the model, and the date of the last update.
 
-The **Télécharger les données** (download data) button on the Passages page
-lets you choose the period, camera, passages to keep and format:
+On the **Statistiques** page, apply the filters, then choose **ODS** or **CSV (ZIP)**.
 
 - **LibreOffice spreadsheet (.ods)**: a workbook with six sheets,
   *Passages* (one row per passage, with the species and its Latin name, who

@@ -106,6 +106,17 @@ class Dashboard(ActivityFixture):
         self.assertIn("camera=a&amp;retenus=souris", page)
         self.assertIn("00:00:01", page)
 
+    def test_exports_uniquement_dans_statistiques(self):
+        client = self.client()
+        passages = client.get("/passages").get_data(as_text=True)
+        for marker in ("export-open", "export-dialog", "/api/export"):
+            self.assertNotIn(marker, passages)
+        for button in ("viewer-download", "viewer-download-clip", "sel-download"):
+            self.assertIn(f'id="{button}"', passages)
+        page = client.get("/statistiques").get_data(as_text=True)
+        self.assertEqual(page.count('href="/api/export?'), 2)
+        self.assertIn("format=csv", page)
+
     def test_vide_et_dates_invalides(self):
         client = self.client()
         self.assertIn("Aucune donnée", client.get("/statistiques").get_data(as_text=True))

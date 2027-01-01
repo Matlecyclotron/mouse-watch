@@ -416,10 +416,6 @@
       b.addEventListener("click", () => setTag(sp.key));
       return b;
     }));
-    const keep = document.getElementById("ex-keep");
-    const keepValue = keep.value;
-    optgroups(keep, { keep: 2 });
-    keep.value = keepValue;
     if (current) showTag();
     if (loaded) render();
   }
@@ -686,52 +682,6 @@
   });
   filter.addEventListener("change", () => load());
   tagFilter.addEventListener("change", () => load());
-
-  /* ---------- Export des données ---------- */
-  const exportDialog = document.getElementById("export-dialog");
-  const $ex = id => document.getElementById(id);
-  const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  function exportUrl() {
-    const params = new URLSearchParams();
-    const period = $ex("ex-period").value;
-    $ex("ex-dates").hidden = period !== "custom";
-    if (period === "custom") {
-      if ($ex("ex-from").value) params.set("depuis", $ex("ex-from").value);
-      if ($ex("ex-to").value) params.set("jusqu", $ex("ex-to").value);
-    } else if (period !== "all") {
-      const d = new Date();
-      d.setDate(d.getDate() - Number(period));
-      params.set("depuis", isoDay(d));
-    }
-    if ($ex("ex-camera").value) params.set("camera", $ex("ex-camera").value);
-    params.set("retenus", $ex("ex-keep").value);
-    params.set("format", document.querySelector('input[name="ex-format"]:checked').value);
-    $ex("ex-download").href = `/api/export?${params}`;
-  }
-  exportDialog.addEventListener("change", exportUrl);
-  const night = RW.unitWord() === "nuit";
-  document.querySelectorAll(".unit-word").forEach(el => { el.textContent = RW.unitWord(); });
-  document.querySelectorAll(".unit-sheet").forEach(el => { el.textContent = night ? "Nuits civiles" : "Jours"; });
-  if (night) {
-    $ex("ex-period").options[0].text = "7 dernières nuits";
-    $ex("ex-period").options[1].text = "30 dernières nuits";
-    $ex("ex-from-label").textContent = "Nuit du";
-    $ex("ex-to-label").textContent = "à la nuit du";
-  }
-  $ex("export-open").addEventListener("click", async () => {
-    exportUrl();
-    exportDialog.showModal();
-    try {
-      const st = (await RW.api("/api/status")).stats;
-      $ex("ex-status").textContent =
-        !st.site ? "Coordonnées du site absentes de config.yaml : les colonnes soleil, lune et météo resteront vides." :
-        !st.weather.enabled ? "Météo désactivée dans config.yaml : les colonnes météo resteront vides." :
-        st.weather.error ? `Attention, ${st.weather.error}` :
-        st.weather.last ? `Météo à jour au ${new Date(st.weather.last * 1000).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })} (Open-Meteo).` :
-        "Météo en cours de récupération.";
-    } catch { $ex("ex-status").textContent = ""; }
-  });
-  $ex("ex-close").addEventListener("click", () => exportDialog.close());
   moreBtn.addEventListener("click", () => load(false));
 
   // Note sur le tri automatique
