@@ -60,8 +60,8 @@ Raspberry Pi + camera          Debian server                                   B
 ## Installing or upgrading (Debian 12 or 13)
 
 ```bash
-curl -L -o mouse-watch-7.1.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v7.1.0.tar.gz
-tar xzf mouse-watch-7.1.0.tar.gz && cd mouse-watch-7.1.0
+curl -L -o mouse-watch-7.2.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v7.2.0.tar.gz
+tar xzf mouse-watch-7.2.0.tar.gz && cd mouse-watch-7.2.0
 sudo ./install.sh            # or: sudo ./install.sh --sans-ia (without AI)
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -72,7 +72,7 @@ Git on the server, after `gh auth login`:
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v7.1.0
+cd mouse-watch && git checkout v7.2.0
 ```
 
 Then open `http://<server-address>:8080/`.
@@ -355,6 +355,16 @@ consecutive completed periods with valid rates in the selection. It shows
 the mean visit count or the rate based on total visits and monitored hours
 over those seven periods. Gaps interrupt the line. The chart works without
 an internet connection.
+
+The **Actogramme** plots each visit at its local start time. Each row runs
+from midnight to midnight in day mode or noon to noon in night mode.
+Orange and green lines show sunrise and sunset when coordinates are available.
+The lighter area represents daylight. Dashboard filters apply to this chart.
+
+Tap a row to inspect the nearest point. Use the up and down arrows to change
+dates and the left and right arrows to browse visits, including overlapping
+points. Details include the species, camera and UTC offset. The date buttons
+page through groups of 31 rows. An empty row may reflect a monitoring gap.
 
 ## Activity data
 

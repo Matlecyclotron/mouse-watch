@@ -58,8 +58,8 @@ Raspberry Pi + caméra          Serveur Debian                                  
 ## Installation ou mise à jour (Debian 12 ou 13)
 
 ```bash
-curl -L -o mouse-watch-7.1.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v7.1.0.tar.gz
-tar xzf mouse-watch-7.1.0.tar.gz && cd mouse-watch-7.1.0
+curl -L -o mouse-watch-7.2.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v7.2.0.tar.gz
+tar xzf mouse-watch-7.2.0.tar.gz && cd mouse-watch-7.2.0
 sudo ./install.sh            # ou : sudo ./install.sh --sans-ia
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -70,7 +70,7 @@ passez par Git sur le serveur, après `gh auth login` :
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v7.1.0
+cd mouse-watch && git checkout v7.2.0
 ```
 
 Ouvrez ensuite `http://<adresse-du-serveur>:8080/`.
@@ -366,6 +366,18 @@ un taux calculable dans la sélection. Elle montre le nombre moyen de
 présences ou le taux calculé sur les présences et les heures cumulées
 de ces sept périodes. Une lacune interrompt la courbe. Le graphique
 fonctionne sans connexion Internet.
+
+L’**actogramme** place un point à l’heure locale du début de chaque présence.
+Chaque ligne représente un jour de minuit à minuit ou une nuit de midi à midi.
+Les traits orange et vert indiquent le lever et le coucher du soleil lorsque
+les coordonnées sont disponibles. La zone claire correspond au jour.
+Les filtres du tableau de bord s’appliquent aussi à ce graphique.
+
+Touchez une ligne pour lire le point le plus proche. Les flèches haut et bas
+changent de date, gauche et droite parcourent les présences de la ligne,
+y compris les points superposés. Le détail indique l’espèce, la caméra et
+le décalage UTC. Les boutons de dates parcourent les pages de 31 lignes.
+Une ligne vide peut aussi correspondre à un arrêt de la surveillance.
 
 ## Données d'activité
 

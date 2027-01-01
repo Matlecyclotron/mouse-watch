@@ -128,6 +128,45 @@ class Dashboard(ActivityFixture):
         self.assertEqual(point["seconds"], 23 * 3600)
         self.assertEqual(point["rate"], round(100 / 23, 2))
 
+    def test_actogramme_filtres_et_soleil(self):
+        period = self.populate(2)
+        data = self.stats.dashboard(**period, camera="b", species="souris")
+        self.assertEqual(len(data["actogram"]), 2)
+        for day, row in zip(data["actogram"], data["rows"]):
+            self.assertEqual(day["rise"], str(row["lever"]))
+            self.assertEqual(day["setting"], str(row["coucher"]))
+            self.assertEqual(len(day["visits"]), row["passages"])
+            self.assertTrue(all(v["camera"] == "B" and v["label"] == "Souris, mulot"
+                                for v in day["visits"]))
+        self.assertTrue(data["actogram"][0]["observed"])
+
+    def test_actogramme_nuit_heure_hiver(self):
+        self.stats.period = "night"
+        a = self.stats.boundary(dt.date(2026, 10, 24), 12)
+        b = self.stats.boundary(dt.date(2026, 10, 25), 12)
+        self.state(a, b)
+        self.event("ete", a + 14.5 * 3600, "souris")
+        self.event("hiver", a + 15.5 * 3600, "souris")
+        data = self.stats.dashboard(a, b, "a")
+        night, = data["actogram"]
+        self.assertEqual(night["date"], "2026-10-24")
+        self.assertEqual(night["rise"], str(data["rows"][0]["lever"]))
+        self.assertEqual(night["setting"], str(data["rows"][0]["coucher"]))
+        self.assertEqual([(v["time"], v["offset"]) for v in night["visits"]],
+                         [("02:30:00", "+02:00"), ("02:30:00", "+01:00")])
+
+    def test_actogramme_sans_coordonnees_et_lacune(self):
+        from dataclasses import replace
+        self.stats.sites = [replace(self.stats.site, lat=None, lon=None)]
+        self.state(self.t, self.t + 86400)
+        self.event("a", self.t + 100, "souris")
+        first, gap = self.stats.dashboard(self.t, self.t + 172800, "a")["actogram"]
+        self.assertIsNone(first["rise"])
+        self.assertIsNone(first["setting"])
+        self.assertEqual(len(first["visits"]), 1)
+        self.assertEqual(gap["visits"], [])
+        self.assertFalse(gap["observed"])
+
     def test_segments_et_couverture(self):
         t = self.t
         self.state(t, t + 3600)
@@ -136,6 +175,8 @@ class Dashboard(ActivityFixture):
         self.event("rejet", t + 8, "false")
         result = self.stats.dashboard(t, t + 3600, "a")
         self.assertEqual(result["count"], 1)
+        self.assertEqual(len(result["actogram"][0]["visits"]), 1)
+        self.assertEqual(result["actogram"][0]["visits"][0]["label"], self.species.names()["rougegorge"])
         self.assertEqual(result["labels"], [(self.species.names()["rougegorge"], 1)])
         self.assertEqual(result["rate"], 100)
         self.assertIsNone(self.stats.dashboard(t, t + 7200, "a")["rate"])
@@ -150,6 +191,8 @@ class Dashboard(ActivityFixture):
         page = self.client().get(url).get_data(as_text=True)
         self.assertIn("Détail par nuit", page)
         self.assertIn("Activité par nuit", page)
+        self.assertIn('id="actogram-plot" data-origin="12"', page)
+        self.assertIn("actogramme.js", page)
         self.assertIn("Moyenne sur 7 nuits", page)
         self.assertIn("statistiques.js", page)
         self.assertIn("Présences<strong>1</strong>", page)

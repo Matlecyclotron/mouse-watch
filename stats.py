@@ -582,8 +582,9 @@ class Stats(threading.Thread):
         _, events = self.export_events(since, end, camera, species)
         events = [ev for ev in events if ev["camera"] in cameras]
         timelines = {cid: activity.Timeline(self.storage, cid, since, end) for cid in cameras}
-        samples = []
-        rows = self.units(since, end, camera, species, events, timelines, samples=samples)
+        samples, actogram = [], []
+        rows = self.units(since, end, camera, species, events, timelines,
+                          samples=samples, actogram=actogram)
         names = self._species_names()
         counts = Counter(ev["tag"] for ev in events)
         labels = [(names.get(k, k), n) for k, n in counts.most_common()]
@@ -604,13 +605,30 @@ class Stats(threading.Thread):
                                 rate=None if cid in outside else
                                 activity.rate(by_camera[cid], seconds, quality)))
         return dict(count=len(events), labels=labels, cameras=summary, rows=rows,
-                    series=activity.daily_series(samples),
+                    series=activity.daily_series(samples), actogram=actogram,
                     historical=historical, seconds=total if any(
                         c["seconds"] is not None for c in summary) else None,
                     rate=activity.rate(len(events), total, "complète") if reliable else None)
 
+    def _actogram_row(self, start, site, begin, end, events, names):
+        """Les heures locales placent les points, le décalage distingue les heures répétées."""
+        rise, setting = (end, begin) if self.period == "night" else (begin, end)
+
+        def clock(ts):
+            return dt.datetime.fromtimestamp(ts, site.zone).strftime("%H:%M:%S") if ts is not None else None
+
+        visits = []
+        for event in events:
+            local = dt.datetime.fromtimestamp(event["start"], site.zone)
+            offset = (local if site.zone else local.astimezone()).strftime("%z")
+            visits.append(dict(time=local.strftime("%H:%M:%S"), offset=offset[:3] + ":" + offset[3:],
+                               camera=self.names[event["camera"]],
+                               label=names.get(event["tag"], event["tag"])))
+        return dict(date=start.date().isoformat(), site=site.name, site_id=site.id,
+                    rise=clock(rise), setting=clock(setting), visits=visits, observed=False)
+
     def units(self, since=None, until=None, camera=None, species=None, events=None,
-              timelines=None, *, samples=None) -> list:
+              timelines=None, *, samples=None, actogram=None) -> list:
         """Une ligne par jour (ou par nuit) et par caméra."""
         if events is None:
             _, events = self.export_events(since, until, camera, species)
@@ -640,12 +658,19 @@ class Stats(threading.Thread):
             b = min(nxt.timestamp(), change, last)
             sun = self._unit_sun(start, site)
             begin, end = sun.get("begin"), sun.get("end")
+            if actogram is not None:
+                # Réutiliser les éphémérides et les présences de la synthèse, y compris les dates vides.
+                visits = sorted((ev for cid in cameras for ev in by_unit.get((site.id, start, cid), [])),
+                                key=lambda ev: ev["start"])
+                actogram.append(self._actogram_row(start, site, begin, end, visits, names))
             left, right = (max(begin, a), min(end, b)) if begin and end else (0, 0)
             meteo = self._weather_between(left, right) if left < right else {}
             for cid in cameras:
                 evs = by_unit.get((site.id, start, cid), [])
                 times = [e["start"] for e in evs]
                 observed, coverage = timelines[cid].coverage(a, b)
+                if actogram is not None and observed:
+                    actogram[-1]["observed"] = True
                 covered = all(ts in timelines[cid].observed for ts in times)
                 if samples is not None:
                     # Inclure les lacunes du journal pour interrompre la courbe.

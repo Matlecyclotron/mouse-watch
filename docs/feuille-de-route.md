@@ -4,8 +4,8 @@
 ## Point de départ
 
 La version 7.0.0 du 1er janvier 2027 réunit la page Statistiques et la gestion
-des vidéos des fausses alertes développée sur la branche 6.10. Les essais
-locaux sont terminés. La validation sur le serveur Debian reste à faire.
+des vidéos des fausses alertes développée sur la branche 6.10. Le fonctionnement des versions
+7.0 et 7.1 a été confirmé sur le serveur Debian.
 
 La souris ayant quitté son terrier, l'outil s'est ouvert à toute la faune sauvage : la version 6 a apporté le tri automatique par MegaDetector, la version 6.1 le thème sombre, les Réglages en onglets et le mode d'emploi. La version 6.2 a ajouté l'identification des espèces par BioCLIP 2, validée sur le serveur le 4 décembre 2026. La version 6.3 a ajouté l'application pour téléphone (PWA), accessible par Tailscale, validée le 4 décembre 2026. La version 6.4 corrige l'enregistrement des présences de plus d'une minute, validée sur le serveur le 6 décembre 2026. La version 6.5 regroupe par rôle les commandes de la visionneuse, validée sur le serveur le 6 décembre 2026 ; la photo haute définition prise par le Pi y a été essayée puis écartée. Les versions 6.6 à 6.9 ont fiabilisé les durées de surveillance et les exports horaires et solaires.
 
@@ -448,7 +448,7 @@ des données absentes ou partielles et du rattachement à la nuit précédente.
 La page Statistiques regroupe les exports ODS et CSV. La page Passages
 reste dédiée à la consultation, au marquage et au téléchargement des médias.
 
-## Version 7.1 (en développement) — Graphique d’activité
+## Version 7.1 (validée) — Graphique d’activité
 
 Les barres présentent les présences ou le taux pour 100 heures par jour
 ou nuit civile. La courbe utilise les sept dernières périodes consécutives
@@ -460,15 +460,26 @@ s’appliquent aux deux séries. Le graphique SVG est tracé localement.
 surveillance, correction d’espèce et nuit de 23 heures. Vérification du
 graphique dans Chromium sur données simulées en largeur téléphone et ordinateur.
 
+## Version 7.2 (en développement) — Actogramme
+
+Un point par présence en heure locale, une ligne par jour ou nuit civile
+et par site. Les courbes solaires reprennent les horaires des exports.
+Les filtres de dates, caméra et espèce du tableau de bord s’appliquent
+à l’actogramme. Les points superposés restent consultables un par un.
+
+**Essais locaux.** Vérification des filtres, des segments liés et des
+corrections, des dates sans surveillance, des sites sans coordonnées et
+des heures répétées en automne. Dans Chromium, contrôle de 45 dates
+simulées, de la pagination et des axes à minuit et midi.
+
 ## Suite prévue pour la version 7
 
 Les évolutions envisagées comprennent
 
-- un actogramme, graphique classique de l'étude des rythmes animaux : une ligne par jour, un point par passage selon son heure, avec les courbes du lever et du coucher du soleil, filtrable par espèce ;
 - l'heure du premier et du dernier passage de chaque jour, rapportée au lever et au coucher du soleil ;
 - des comparaisons simples : jours avec ou sans pluie, activité selon la température, la couverture nuageuse et, pour les espèces nocturnes, l'éclairement de la lune.
 
-Les passages rapprochés peuvent être regroupés en « événements indépendants », avec un délai réglable, comme dans les études par piège photographique. Les graphiques sont dessinés dans le navigateur avec une bibliothèque copiée sur le serveur, sans accès Internet.
+Les passages rapprochés peuvent être regroupés en « événements indépendants », avec un délai réglable, comme dans les études par piège photographique. Les graphiques sont dessinés en SVG dans le navigateur, sans accès Internet.
 
 **Précautions d'interprétation.** Un passage mesure une activité, pas un nombre d'animaux : le même animal peut passer plusieurs fois, et l'entrée ne se distingue pas de la sortie. Quelques semaines ne suffisent pas à dégager une tendance. Les facteurs sont aussi liés entre eux (à l'automne, les nuits s'allongent pendant que la température baisse) : une corrélation ne désigne pas une cause.
 
@@ -522,7 +533,8 @@ La qualité de la détection dépend autant de l'installation que du logiciel ; 
 | Visionneuse et commandes de marquage | Version 6.5 (livrée) | Faible | Version 6.4 |
 | Journal de surveillance, synthèses horaires et solaires, exports | Versions 6.6 à 6.9 (livrées) | Moyenne | Version 6.5 |
 | Conservation des vidéos de fausses alertes | Version 6.10 (intégrée à la 7.0) | Faible | Version 6.9 |
-| Graphique d’activité et tendance sur sept périodes | Version 7.1 (en développement) | Moyenne | Version 7.0 |
+| Actogramme et courbes solaires | Version 7.2 (en développement) | Moyenne | Version 7.1 |
+| Graphique d’activité et tendance sur sept périodes | Version 7.1 (validée) | Moyenne | Version 7.0 |
 | Tableau de bord Statistiques | Version 7.0 (livrée) | Moyenne | Versions 5 et 6, quelques semaines de données |
 | Historique daté des sites (déplacement de la caméra) | Plus tard | Moyenne | Version 5.2 |
 | Commande de l'éclairage par le Pi | Plus tard | Faible | Relais ou transistor sur le Pi |

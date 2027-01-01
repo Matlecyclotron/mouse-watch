@@ -432,3 +432,24 @@ dl.help-dl dd { margin: 0; }
   .activity-chart .seg button { padding: .5rem; }
   #activity-plot { height: 195px; }
 }
+
+/* Actogramme */
+.actogram { display: grid; gap: .85rem; grid-template-columns: minmax(0, 1fr); }
+.actogram-pages { align-items: center; gap: .45rem; }
+.actogram-pages .btn { padding-inline: .65rem; }
+.actogram-key span::before {
+  content: ""; display: inline-block; vertical-align: middle; margin-right: .4rem;
+  width: .55rem; height: .55rem; background: var(--accent); border-radius: 50%;
+}
+.actogram-key span + span::before { width: 1.2rem; height: 2px; border-radius: 0; background: var(--warn); }
+.actogram-key span:last-child::before { background: var(--online); }
+#actogram-plot { display: block; width: 100%; cursor: crosshair; }
+#actogram-plot:focus-visible { outline: 2px solid var(--accent); }
+#actogram-plot text { fill: var(--muted); font: 12px system-ui, sans-serif; }
+#actogram-plot .rise { stroke: var(--warn); }
+#actogram-plot .setting { stroke: var(--online); }
+#actogram-reading { background: var(--surface-2); padding: .6rem .8rem; border-radius: 6px; overflow-wrap: anywhere; }
+#actogram-steps { gap: .5rem; }
+@media (max-width: 600px) {
+  #actogram-steps .btn { flex: 1; padding: .3rem; justify-content: center; }
+}

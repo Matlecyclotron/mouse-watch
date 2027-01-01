@@ -1,6 +1,14 @@
 # Historique des versions
 
-## 7.1.0 — En développement
+## 7.2.0 — En développement
+
+- Actogramme dans Statistiques, filtré par dates, caméra et espèce.
+  Une ligne par jour ou nuit civile et par site, un point par présence.
+- Courbes du lever et du coucher du soleil et mise en évidence du jour.
+- Lecture des présences à la souris, au clavier ou au toucher. Le décalage
+  UTC distingue les heures répétées lors du passage à l’heure d’hiver.
+
+## 7.1.0 — Validée sur le serveur
 
 - Graphique d’activité par jour ou nuit civile dans Statistiques, avec
   choix du nombre de présences ou du taux pour 100 heures surveillées.

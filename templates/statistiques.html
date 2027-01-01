@@ -76,6 +76,35 @@
     </div>
     <script type="application/json" id="activity-data">{{ data.series|tojson }}</script>
   </section>
+  <section class="card card-pad actogram" aria-labelledby="actogram-title" hidden>
+    <div class="row">
+      <h2 id="actogram-title">Actogramme</h2>
+      <span class="spacer"></span>
+      <div class="row actogram-pages">
+        <button class="btn" type="button" id="actogram-prev" aria-label="Dates précédentes">←</button>
+        <span id="actogram-dates" class="small"></span>
+        <button class="btn" type="button" id="actogram-next" aria-label="Dates suivantes">→</button>
+      </div>
+    </div>
+    <div class="row small muted actogram-key">
+      <span>Présence</span><span>Lever du soleil</span><span>Coucher du soleil</span>
+    </div>
+    <svg id="actogram-plot" data-origin="{{ 12 if unit == 'nuit' else 0 }}" role="slider" tabindex="0" aria-label="Explorer les présences par date"
+         aria-orientation="vertical" aria-describedby="actogram-help" aria-valuemin="1"
+         aria-valuemax="{{ data.actogram|length }}" aria-valuenow="1"></svg>
+    <div id="actogram-reading" aria-live="polite"></div>
+    <div id="actogram-steps" class="row">
+      <button class="btn" type="button" id="visit-prev" aria-label="Présence précédente">← Précédente</button>
+      <button class="btn" type="button" id="visit-next" aria-label="Présence suivante">Suivante →</button>
+    </div>
+    <div class="small muted" id="actogram-help">
+      Un point par début de présence, en heure locale. Touchez une ligne pour lire le point le plus proche.
+      Utilisez ↑ et ↓ pour changer de date, ← et → pour parcourir les présences.
+      {% if unit == "nuit" %}La ligne commence à midi et se termine le lendemain à midi.{% endif %}
+      <span id="actogram-sun-note" hidden>Les repères solaires manquants sont indisponibles pour le site ou la date.</span>
+    </div>
+    <script type="application/json" id="actogram-data">{{ data.actogram|tojson }}</script>
+  </section>
   <div class="stats-columns">
     <section class="card card-pad stack">
       <h2>Répartition des présences</h2>
@@ -125,5 +154,6 @@
 {% block scripts %}
 {% if data and data.rows %}
 <script src="{{ url_for('static', filename='statistiques.js') }}?v={{ page.version }}"></script>
+<script src="{{ url_for('static', filename='actogramme.js') }}?v={{ page.version }}"></script>
 {% endif %}
 {% endblock %}
