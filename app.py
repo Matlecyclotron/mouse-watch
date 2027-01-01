@@ -45,7 +45,7 @@ from settings import SettingsError, SettingsStore  # noqa: E402
 from species import GROUPS, REFERENCE_SPECIES, SpeciesError, SpeciesStore  # noqa: E402
 from storage import NasTimeout, Storage  # noqa: E402
 
-__version__ = "6.10.0"
+__version__ = "7.0.0"
 
 log = logging.getLogger("rtsp-web")
 ID_RE = re.compile(r"^[a-z0-9_-]{1,32}$")
@@ -286,21 +286,21 @@ def create_app(ctx: dict) -> Flask:
         return jsonify({"ok": True})
 
     # ------------------------------------------------------ export des données
-    def export_filters():
+    def export_filters(dates=None):
         """Filtres communs aux exports : jours (ou nuits) « depuis » et « jusqu »
         (inclus ; pour les nuits, date du soir), caméra, passages retenus :
         « tous » (hors fausses alertes), « identifies » ou la clé d'une espèce."""
         hour = 12 if stats.period == "night" else 0
 
         def noon(name, extra_days=0):
-            value = request.args.get(name)
+            value = dates[name] if dates is not None else request.args.get(name)
             if not value:
                 return None
             try:
                 day = dt.date.fromisoformat(value) + dt.timedelta(days=extra_days)
-            except ValueError:
+                return stats.boundary(day, hour)
+            except (ValueError, OverflowError):
                 abort(400, f"date invalide pour « {name} » (attendu : AAAA-MM-JJ)")
-            return stats.boundary(day, hour)
         camera = request.args.get("camera") or None
         if camera:
             camera_or_404(camera)
@@ -313,6 +313,26 @@ def create_app(ctx: dict) -> Flask:
             abort(400, f"espèce inconnue : {kept}")
         return {"since": noon("depuis"), "until": noon("jusqu", 1), "camera": camera,
                 "species": kept}
+
+    @app.get("/statistiques")
+    def statistiques():
+        today = stats._unit_start(time.time()).date()
+        dates = {"depuis": (today - dt.timedelta(days=29)).isoformat(), "jusqu": today.isoformat()}
+        for key in dates:
+            dates[key] = request.args.get(key) or dates[key]
+        filters = export_filters(dates)
+        error = None
+        if filters["since"] >= filters["until"]:
+            error = "La date de début doit précéder ou égaler la date de fin."
+        elif filters["until"] > stats.boundary(today + dt.timedelta(days=1),
+                                               12 if stats.period == "night" else 0):
+            error = "La date de fin dépasse la période en cours."
+        query = dict(dates, camera=filters["camera"] or "",
+                     retenus=request.args.get("retenus", "tous"))
+        return render_template("statistiques.html", page=page, nav="statistiques",
+                               cameras=stats.names, choices=species.list(), query=query,
+                               today=today.isoformat(), error=error, unit=stats.unit_name,
+                               data=None if error else stats.dashboard(**filters))
 
     @app.get("/api/export")
     def api_export():

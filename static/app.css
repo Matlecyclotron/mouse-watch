@@ -374,3 +374,44 @@ dl.help-dl dd { margin: 0; }
   .viewer-files .id-label { display: none; }
   .viewer-files .btn { min-height: 2.75rem; }
 }
+
+/* ---------- Statistiques ---------- */
+.stats { font-variant-numeric: tabular-nums; }
+.stats-filters, .stats-columns, .stats-metrics { display: grid; gap: 1rem; }
+.stats-filters { grid-template-columns: repeat(2, 1fr) repeat(2, 1.4fr) auto auto; align-items: end; }
+.stats-filters a { line-height: 2.4rem; }
+.stats-filters label { display: grid; gap: .35rem; color: var(--muted); font-size: .88rem; }
+.stats-filters label, .stats-filters .btn, .stats section { min-width: 0; }
+.stats-filters .btn { width: 100%; }
+.stats-metrics { grid-template-columns: repeat(3, 1fr); color: var(--muted); }
+.stats-metrics strong { display: block; color: var(--text); font-size: 1.9rem; }
+.stats-metrics > :first-child strong { color: var(--accent); }
+.stats-columns { grid-template-columns: 2fr 3fr; }
+.stats-ranking { display: grid; gap: .8rem; margin: 0; padding: 0; max-height: 20rem; overflow: auto; }
+.stats-ranking li { display: grid; grid-template-columns: 1fr auto; gap: .3rem; overflow-wrap: anywhere; }
+.stats-track { grid-column: 1 / -1; background: var(--line); }
+.stats-track, .stats-track span { display: block; border-radius: 4px; height: .45rem; }
+.stats-track span { background: var(--accent); }
+.stats-scroll { overflow: auto; max-height: 65vh; }
+.stats-scroll:focus-visible { outline: 2px solid var(--accent); }
+.stats table { width: 100%; border-collapse: collapse; white-space: nowrap; font-size: .9rem; }
+.stats th, .stats td { text-align: right; padding: .65rem .6rem; border-bottom: 1px solid var(--line); }
+.stats th:first-child { text-align: left; }
+.stats thead th { position: sticky; top: 0; background: var(--surface-2); }
+.stats tbody tr:hover { background: var(--surface-2); }
+.stats small { display: block; font-weight: normal; color: var(--muted); }
+@media (max-width: 1000px) {
+  .stats-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stats-columns { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .nav a { padding: .5rem .4rem; font-size: .86rem; }
+  .stats-filters, .stats-metrics { gap: .6rem; }
+  .stats-filters .btn { padding: 0 .35rem; justify-content: center; }
+  .stats-filters .stats-choice { grid-column: 1 / -1; }
+  .stats > .row { column-gap: .4rem; }
+  .stats > .row .btn { padding-inline: .5rem; }
+  .stats-metrics { grid-template-columns: 1fr; }
+  .stats-metrics > div { display: flex; align-items: center; justify-content: space-between; padding-block: .5rem; }
+  .stats-metrics strong { font-size: 1.35rem; }
+}

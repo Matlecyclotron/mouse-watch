@@ -58,8 +58,8 @@ Raspberry Pi + caméra          Serveur Debian                                  
 ## Installation ou mise à jour (Debian 12 ou 13)
 
 ```bash
-curl -L -o mouse-watch-6.10.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.10.0.tar.gz
-tar xzf mouse-watch-6.10.0.tar.gz && cd mouse-watch-6.10.0
+curl -L -o mouse-watch-7.0.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v7.0.0.tar.gz
+tar xzf mouse-watch-7.0.0.tar.gz && cd mouse-watch-7.0.0
 sudo ./install.sh            # ou : sudo ./install.sh --sans-ia
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -70,7 +70,7 @@ passez par Git sur le serveur, après `gh auth login` :
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v6.10.0
+cd mouse-watch && git checkout v7.0.0
 ```
 
 Ouvrez ensuite `http://<adresse-du-serveur>:8080/`.
@@ -342,6 +342,21 @@ besoin) et une partie texte (chargée quelques secondes quand la liste des
 espèces change) ; les noms des espèces sont calculés une fois et gardés en
 cache. Comptez environ 1 s par animal avec assez de mémoire vive, 7 s quand
 la swap est sollicitée.
+
+## Statistiques
+
+La page **Statistiques** (`/statistiques`) s'ouvre sur les 30 derniers jours
+ou nuits civiles, période en cours comprise. En mode nuit, choisissez la date
+du soir pour une période de midi à midi. Filtrez par dates incluses, caméra
+et espèce, puis cliquez sur **Appliquer**. Les liens ODS et CSV (ZIP)
+reprennent la sélection affichée.
+
+Les présences regroupent les extraits liés et excluent les fausses alertes.
+Le tableau compare les caméras et indique les heures du premier et du dernier
+passage par jour ou nuit. Le taux global utilise la somme des heures réellement
+surveillées par les caméras sélectionnées. Un tiret indique un taux indisponible
+si la couverture est incomplète, la durée nulle ou une présence hors surveillance.
+Les relevés historiques sont approximatifs.
 
 ## Données d'activité
 

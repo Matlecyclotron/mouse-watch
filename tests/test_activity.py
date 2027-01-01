@@ -61,6 +61,61 @@ class ActivityFixture(unittest.TestCase):
         return dict(since=start, until=end)
 
 
+
+class Dashboard(ActivityFixture):
+    def client(self):
+        app = create_app(dict(cfg={"cameras": [{"id": "a"}, {"id": "b"}]}, manager=None,
+                              settings=self.settings, storage=self.db, detectors={}, recorder=None,
+                              stats=self.stats, species=self.species, analyzer=None))
+        app.testing = True
+        return app.test_client()
+
+    def test_cumul_et_filtres(self):
+        period = self.populate(7)
+        data = self.stats.dashboard(**period)
+        self.assertEqual((data["count"], data["seconds"], data["rate"]), (336, 336 * 3600, 100))
+        self.assertEqual(len(data["rows"]), 14)
+        data = self.stats.dashboard(**period, camera="a", species="souris")
+        self.assertEqual(data["count"], 56)
+        self.assertEqual(data["rate"], 33.33)
+        self.assertEqual(sum(r["passages"] for r in data["rows"]), data["count"])
+
+    def test_segments_et_couverture(self):
+        t = self.t
+        self.state(t, t + 3600)
+        self.event("a", t + 1, "souris", deleted=True)
+        self.event("suite", t + 5, "rougegorge", root="a", source="user")
+        self.event("rejet", t + 8, "false")
+        result = self.stats.dashboard(t, t + 3600, "a")
+        self.assertEqual(result["count"], 1)
+        self.assertEqual(result["labels"], [(self.species.names()["rougegorge"], 1)])
+        self.assertEqual(result["rate"], 100)
+        self.assertIsNone(self.stats.dashboard(t, t + 7200, "a")["rate"])
+        self.assertIsNone(self.stats.dashboard(t, t + 3600)["rate"])
+
+    def test_page_de_nuit(self):
+        self.stats.period = "night"
+        self.state(self.t + 43200, self.t + 129600)
+        self.event("nocturne", self.t + 86401, "souris")
+        self.event("matin", self.t + 60, "souris")
+        url = "/statistiques?depuis=2026-01-02&jusqu=2026-01-02&camera=a&retenus=souris"
+        page = self.client().get(url).get_data(as_text=True)
+        self.assertIn("Détail par nuit", page)
+        self.assertIn("Présences<strong>1</strong>", page)
+        self.assertIn("Heures surveillées<strong>24,00</strong>", page)
+        self.assertIn("camera=a&amp;retenus=souris", page)
+        self.assertIn("00:00:01", page)
+
+    def test_vide_et_dates_invalides(self):
+        client = self.client()
+        self.assertIn("Aucune donnée", client.get("/statistiques").get_data(as_text=True))
+        self.assertIn('role="alert"', client.get(
+            "/statistiques?depuis=2026-01-03&jusqu=2026-01-02").get_data(as_text=True))
+        for query in ("depuis=abc", "jusqu=9999-12-31", "retenus=inconnu"):
+            self.assertEqual(client.get("/statistiques?" + query).status_code, 400)
+        self.assertEqual(client.get("/statistiques?camera=absente").status_code, 404)
+
+
 class Activity(ActivityFixture):
     def test_lever_et_lune(self):
         a = self.t + 8 * 3600
