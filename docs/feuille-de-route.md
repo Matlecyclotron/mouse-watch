@@ -5,7 +5,7 @@
 
 La version 7.0.0 du 1er janvier 2027 réunit la page Statistiques et la gestion
 des vidéos des fausses alertes développée sur la branche 6.10. Le fonctionnement des versions
-7.0 à 7.3 a été confirmé sur le serveur Debian.
+7.0 à 7.4 a été confirmé sur le serveur Debian.
 
 La souris ayant quitté son terrier, l'outil s'est ouvert à toute la faune sauvage : la version 6 a apporté le tri automatique par MegaDetector, la version 6.1 le thème sombre, les Réglages en onglets et le mode d'emploi. La version 6.2 a ajouté l'identification des espèces par BioCLIP 2, validée sur le serveur le 4 décembre 2026. La version 6.3 a ajouté l'application pour téléphone (PWA), accessible par Tailscale, validée le 4 décembre 2026. La version 6.4 corrige l'enregistrement des présences de plus d'une minute, validée sur le serveur le 6 décembre 2026. La version 6.5 regroupe par rôle les commandes de la visionneuse, validée sur le serveur le 6 décembre 2026 ; la photo haute définition prise par le Pi y a été essayée puis écartée. Les versions 6.6 à 6.9 ont fiabilisé les durées de surveillance et les exports horaires et solaires.
 
@@ -485,7 +485,7 @@ des crépuscules, des médianes sur deux caméras, des périodes tronquées et
 du passage à l’heure d’hiver. Affichage vérifié dans Chromium sur 45 dates
 simulées, en mode nuit sur téléphone et en mode jour sur ordinateur.
 
-## Version 7.4 (en développement) — Météo et lune
+## Version 7.4 (validée) — Météo et lune
 
 Six tableaux comparent les taux pour 100 heures par condition. La météo
 est regroupée par heure. La présence de la lune et sa fraction éclairée
@@ -497,9 +497,17 @@ mesures absentes, horaires des cumuls de pluie, changement de visibilité
 de la lune et présence aux bornes des intervalles. Contrôle du rendu
 dans Chromium sur 45 dates simulées.
 
-## Suite prévue pour la version 7
+## Version 7.5 (en développement) — Événements indépendants
 
-Les passages rapprochés peuvent être regroupés en « événements indépendants », avec un délai réglable, comme dans les études par piège photographique. Les graphiques sont dessinés en SVG dans le navigateur, sans accès Internet.
+Le délai saisi dans Statistiques est désactivé par défaut. Chaque retour
+de la même espèce sur une caméra et un site donnés relance le délai.
+Le calcul se fait sur les présences de la sélection après prise en compte
+des suites et des corrections. Les synthèses retiennent le début du groupe.
+Les passages d’origine et la copie quotidienne sur le NAS restent intacts.
+
+**Essais locaux.** Vérification du seuil exact, du passage à minuit, des
+changements de site, des corrections, des caméras distinctes et des
+exports ODS et CSV. Contrôle dans Chromium sur téléphone et ordinateur.
 
 **Précautions d'interprétation.** Un passage mesure une activité, pas un nombre d'animaux : le même animal peut passer plusieurs fois, et l'entrée ne se distingue pas de la sortie. Quelques semaines ne suffisent pas à dégager une tendance. Les facteurs sont aussi liés entre eux (à l'automne, les nuits s'allongent pendant que la température baisse) : une corrélation ne désigne pas une cause.
 
@@ -553,7 +561,8 @@ La qualité de la détection dépend autant de l'installation que du logiciel ; 
 | Visionneuse et commandes de marquage | Version 6.5 (livrée) | Faible | Version 6.4 |
 | Journal de surveillance, synthèses horaires et solaires, exports | Versions 6.6 à 6.9 (livrées) | Moyenne | Version 6.5 |
 | Conservation des vidéos de fausses alertes | Version 6.10 (intégrée à la 7.0) | Faible | Version 6.9 |
-| Météo et lune | Version 7.4 (en développement) | Moyenne | Version 7.3 |
+| Événements indépendants | Version 7.5 (en développement) | Moyenne | Version 7.4 |
+| Météo et lune | Version 7.4 (validée) | Moyenne | Version 7.3 |
 | Premiers et derniers passages et phases solaires | Version 7.3 (validée) | Moyenne | Version 7.2 |
 | Actogramme et courbes solaires | Version 7.2 (validée) | Moyenne | Version 7.1 |
 | Graphique d’activité et tendance sur sept périodes | Version 7.1 (validée) | Moyenne | Version 7.0 |

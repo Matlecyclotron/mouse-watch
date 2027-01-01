@@ -378,8 +378,15 @@ dl.help-dl dd { margin: 0; }
 /* ---------- Statistiques ---------- */
 .stats { font-variant-numeric: tabular-nums; }
 .stats-filters, .stats-columns, .stats-metrics { display: grid; gap: 1rem; }
-.stats-filters { grid-template-columns: repeat(2, 1fr) repeat(2, 1.4fr) auto auto; align-items: end; }
-.stats-filters a { line-height: 2.4rem; }
+.stats-filters { align-items: end; }
+.stats-filters a { line-height: 2.4rem; justify-self: center; }
+.stats-filters button { justify-content: center; }
+.stats-filters #gap-help { align-self: center; }
+@media (min-width: 1001px) {
+  .stats-filters { grid-template-columns: repeat(2, 1fr) repeat(2, 1.3fr) auto auto; }
+  .stats-filters .stats-species { grid-column: 4 / -1; }
+  .stats-filters #gap-help { grid-column: 2 / 5; }
+}
 .stats-filters label { display: grid; gap: .35rem; color: var(--muted); font-size: .88rem; }
 .stats-filters label, .stats-filters .btn, .stats section { min-width: 0; }
 .stats-filters .btn { width: 100%; }
@@ -408,7 +415,10 @@ dl.help-dl dd { margin: 0; }
   .nav a { padding: .5rem .4rem; font-size: .86rem; }
   .stats-filters, .stats-metrics { gap: .6rem; }
   .stats-filters .btn { padding: 0 .35rem; justify-content: center; }
-  .stats-filters .stats-choice { grid-column: 1 / -1; }
+  .stats-filters .stats-choice, .stats-filters #gap-help { grid-column: 1 / -1; }
+  .stats-filters .stats-gap { grid-column: 1 / -1; }
+  .stats-metrics > div { flex-wrap: wrap; }
+  .stats-metrics small { width: 100%; }
   .stats > .row { column-gap: .4rem; }
   .stats > .row .btn { padding-inline: .5rem; }
   .stats-metrics { grid-template-columns: 1fr; }

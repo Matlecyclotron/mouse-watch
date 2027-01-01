@@ -60,8 +60,8 @@ Raspberry Pi + camera          Debian server                                   B
 ## Installing or upgrading (Debian 12 or 13)
 
 ```bash
-curl -L -o mouse-watch-7.4.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v7.4.0.tar.gz
-tar xzf mouse-watch-7.4.0.tar.gz && cd mouse-watch-7.4.0
+curl -L -o mouse-watch-7.5.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v7.5.0.tar.gz
+tar xzf mouse-watch-7.5.0.tar.gz && cd mouse-watch-7.5.0
 sudo ./install.sh            # or: sudo ./install.sh --sans-ia (without AI)
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -72,7 +72,7 @@ Git on the server, after `gh auth login`:
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v7.4.0
+cd mouse-watch && git checkout v7.5.0
 ```
 
 Then open `http://<server-address>:8080/`.
@@ -393,6 +393,20 @@ visits. Hours with incomplete or historical logs or visits outside monitored
 intervals are excluded for that camera. Dashboard filters apply to all six
 tables. Check durations before comparing rates. Associations alone do not
 establish causation.
+
+**Independent events.** The *Délai (min)* field on *Statistiques* defaults
+to 0, which disables grouping. At 30 minutes, visits of the same species
+on the same camera and site are grouped if the gap from the previous end
+to the next start is less than 30 minutes. Each return restarts the timer.
+Exactly 30 minutes starts a new event. Untagged visits, unidentified birds
+and the generic *Autre animal* category stay separate.
+
+Grouping starts within the selection and can cross midnight. Charts, rates
+and summaries count each group at the start of its first visit. The actogram
+shows the group size. The API accepts `/api/export.csv?table=heures&delai=30`.
+The ODS and ZIP notes record the interval. The *Passages* detail, media
+and daily NAS copy stay unchanged. Set the interval to 0 and click *Appliquer*
+to restore the original counts.
 
 ## Activity data
 

@@ -64,11 +64,11 @@ def _filename(name):
     return SOLAR_FILES.get(name, name.lower()) + ".csv"
 
 
-def tables(stats, **filters) -> list:
+def tables(stats, gap=0, **filters) -> list:
     """Un même jeu de passages et une même borne pour toutes les feuilles."""
     now = time.time()
     filters["until"] = min(filters["until"], now) if filters.get("until") is not None else now
-    segments, presences = stats.export_events(**filters)
+    segments, presences = stats.export_events(gap=gap, **filters)
     hourly = stats.hourly(events=presences, **filters)
     units = stats.units(events=presences, timelines=hourly.timelines, **filters)
     sheets = [("Passages", stats.passage_columns(), stats.iter_passages(events=segments, **filters)),
@@ -107,18 +107,27 @@ def csv_bytes(columns, rows) -> bytes:
     return out.getvalue().encode("utf-8")
 
 
-def single_csv(stats, table, **filters):
-    if table in SOLAR_FILES.values():
-        _, presences = stats.export_events(**filters)
-        hourly = stats.hourly(events=presences, **filters)
-        night = table == SOLAR_FILES["Nuits"]
-        return csv_bytes(solar.columns(hourly.labels, night), solar.rows(hourly, presences, night))
-    if table == "heures":
-        hourly = stats.hourly(**filters)
-        return csv_bytes(hourly.columns, hourly.rows())
+def single_csv(stats, table, gap=0, **filters):
+    if table not in (*SOLAR_FILES.values(), "heures", "jours", "nuits"):
+        return csv_bytes(stats.passage_columns(), stats.iter_passages(**filters))
+    _, presences = stats.export_events(gap=gap, **filters)
     if table in ("jours", "nuits"):
-        return csv_bytes(stats.unit_columns(), stats.units(**filters))
-    return csv_bytes(stats.passage_columns(), stats.iter_passages(**filters))
+        return csv_bytes(stats.unit_columns(), stats.units(events=presences, **filters))
+    hourly = stats.hourly(events=presences, **filters)
+    if table == "heures":
+        return csv_bytes(hourly.columns, hourly.rows())
+    night = table == SOLAR_FILES["Nuits"]
+    return csv_bytes(solar.columns(hourly.labels, night), solar.rows(hourly, presences, night))
+
+
+def _notes(gap):
+    if not gap:
+        return SOURCE_NOTE
+    return [f"Regroupement des présences dans la sélection avec un délai de {gap} min. "
+            "Même espèce, caméra et site, depuis la fin du passage précédent. "
+            "Chaque groupe est compté au début de sa première présence. Les passages non marqués, Oiseau "
+            "indéterminé et Autre animal restent distincts. Le détail Passages reste inchangé.",
+            *SOURCE_NOTE]
 
 
 def _descriptions(sheets):
@@ -134,8 +143,8 @@ def _descriptions(sheets):
         yield name, descriptions[name], columns
 
 
-def notice_text(sheets) -> str:
-    lines = list(SOURCE_NOTE) + [""]
+def notice_text(sheets, gap=0) -> str:
+    lines = _notes(gap) + [""]
     for name, what, columns in _descriptions(sheets):
         title = f"{_filename(name)} — {what}"
         lines += [title, "-" * len(title)]
@@ -147,7 +156,7 @@ def notice_text(sheets) -> str:
 def csv_files(stats, **filters) -> dict:
     sheets = tables(stats, **filters)
     files = {_filename(name): csv_bytes(cols, rows) for name, cols, rows in sheets}
-    files["LISEZMOI.txt"] = notice_text(sheets).encode("utf-8")
+    files["LISEZMOI.txt"] = notice_text(sheets, filters.get("gap", 0)).encode("utf-8")
     return files
 
 
@@ -159,7 +168,7 @@ def csv_zip(stats, **filters) -> bytes:
             with zf.open(_filename(name), "w") as raw:
                 with io.TextIOWrapper(raw, encoding="utf-8", newline="") as out:
                     _write_csv(out, columns, rows)
-        zf.writestr("LISEZMOI.txt", notice_text(sheets))
+        zf.writestr("LISEZMOI.txt", notice_text(sheets, filters.get("gap", 0)))
     return buf.getvalue()
 
 
@@ -216,8 +225,8 @@ def _sheet(index, name, columns, rows):
     yield "</table:table>"
 
 
-def _notice_rows(sheets):
-    rows = [{"a": line} for line in SOURCE_NOTE] + [{}]
+def _notice_rows(sheets, gap=0):
+    rows = [{"a": line} for line in _notes(gap)] + [{}]
     for name, what, columns in _descriptions(sheets):
         rows.append({"a": f"Feuille « {name} » — {what}"})
         rows += [{"a": label, "b": desc} for _k, label, _w, desc in columns]
@@ -241,7 +250,7 @@ def _freeze(name: str) -> str:
 def ods_bytes(stats, **filters) -> bytes:
     sheets = tables(stats, **filters)
     notice_cols = [("a", "Colonne", 7.0, ""), ("b", "Signification", 22.0, "")]
-    sheets.append(("Notice", notice_cols, _notice_rows(sheets)))
+    sheets.append(("Notice", notice_cols, _notice_rows(sheets, filters.get("gap", 0))))
 
     styles = []
     for si, (_name, columns, _rows) in enumerate(sheets):

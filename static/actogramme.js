@@ -35,6 +35,7 @@
       marker.setAttribute("cy", y(index));
       detail.push(`Présence ${visit + 1}/${row.visits.length}`, item.time + " UTC" + item.offset,
                   item.label, item.camera);
+      if (item.members > 1) detail.push(item.members + " présences regroupées");
     } else detail.push("Aucune présence enregistrée");
     if (!row.observed) detail.push("Surveillance nulle ou inconnue");
     if (row.rise) detail.push("Lever " + row.rise.slice(0, 5));

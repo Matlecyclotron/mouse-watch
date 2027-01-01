@@ -278,6 +278,79 @@ class Dashboard(ActivityFixture):
         self.assertIn("Aucune durée nocturne exploitable", page)
         self.assertIn("Météo et lune", page)
 
+    def test_regroupement_suites_et_seuil(self):
+        t = self.t
+        self.state(t, t + 3600)
+        self.event("a", t, "souris")
+        self.event("suite", t + 90, "souris", root="a")
+        self.event("b", t + 150, "souris")
+        self.event("c", t + 210, "souris")
+        self.event("d", t + 271, "souris")
+        result = self.stats.dashboard(t, t + 3600, "a", gap=1)
+        self.assertEqual((result["original_count"], result["count"]), (4, 2))
+        self.assertEqual([v["members"] for v in result["actogram"][0]["visits"]], [3, 1])
+        self.assertEqual(result["rate"], 200)
+        self.assertEqual(self.stats.dashboard(t, t + 3600, "a")["count"], 4)
+
+    def test_groupes_distincts(self):
+        from dataclasses import replace
+        t = self.t
+        self.stats.sites.append(replace(self.stats.site, id=2, start=t + 30, name="Bois"))
+        for i, tag in enumerate(["souris", "rougegorge", "souris", "", "", "oiseau", "oiseau",
+                                 "autre", "autre", "false", "souris"]):
+            self.event(str(i), t + i * 2, tag)
+        self.db._sql("UPDATE events SET camera='b' WHERE id='10'")
+        self.event("site", t + 35, "souris")
+        _, presences = self.stats.export_events(gap=5)
+        self.assertEqual(len(presences), 10)
+        self.assertEqual(presences[0]["members"], 2)
+        self.assertEqual(len(self.stats.export_events(species="souris", gap=5)[1]), 3)
+        self.db.tag_by_user("2", "merle-noir")
+        self.assertEqual(len(self.stats.export_events(gap=5)[1]), 11)
+
+    def test_regroupement_minuit_et_selection(self):
+        t = self.t
+        self.state(t, t + 172800)
+        self.event("soir", t + 86350, "souris")
+        self.event("matin", t + 86410, "souris")
+        data = self.stats.dashboard(t, t + 172800, "a", gap=2)
+        self.assertEqual([p["count"] for p in data["series"]], [1, 0])
+        self.assertEqual(self.stats.dashboard(t + 86400, t + 172800, "a", gap=2)["count"], 1)
+
+    def test_exports_regroupes(self):
+        t = self.t
+        self.state(t, t + 86400)
+        self.event("un", t + 43200, "souris")
+        self.event("deux", t + 43300, "souris", deleted=True)
+        client = self.client()
+        params = "?depuis=2026-01-02&jusqu=2026-01-02&camera=a&delai=30"
+        page = client.get("/statistiques" + params).text
+        self.assertIn("Avant regroupement · 2", page)
+        self.assertIn("Présences<strong>1</strong>", page)
+        self.assertEqual(page.count("delai=30"), 2)
+        with zipfile.ZipFile(io.BytesIO(client.get("/api/export" + params + "&format=csv").data)) as z:
+            self.assertIn("30 min", z.read("LISEZMOI.txt").decode())
+            for table in ("passages", "heures", "jours", "journees_solaires", "nuits_solaires"):
+                raw = client.get("/api/export.csv" + params + "&table=" + table).data
+                self.assertEqual(raw, z.read(table + ".csv"))
+                rows = list(csv.DictReader(io.StringIO(raw.decode())))
+                if table == "passages":
+                    self.assertEqual(len(rows), 2)
+                    self.assertEqual(raw, export.single_csv(self.stats, "passages"))
+                else:
+                    self.assertEqual(sum(int(r["passages"] or 0) for r in rows),
+                                     0 if table == "nuits_solaires" else 1)
+        with zipfile.ZipFile(io.BytesIO(client.get("/api/export" + params).data)) as z:
+            xml = z.read("content.xml")
+            self.assertIn("30 min", xml.decode())
+            tables = ElementTree.fromstring(xml).findall(".//{*}table")
+            self.assertEqual(len(tables[0].findall("{*}table-row")), 3)
+            row = tables[2].findall("{*}table-row")[1]
+            self.assertEqual("".join(row[4].itertext()), "1")
+        for value in ("-1", "3.5", "abc"):
+            self.assertEqual(client.get("/statistiques?delai=" + value).status_code, 400)
+            self.assertEqual(client.get("/api/export?delai=" + value).status_code, 400)
+
     def test_segments_et_couverture(self):
         t = self.t
         self.state(t, t + 3600)

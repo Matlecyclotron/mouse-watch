@@ -1,6 +1,15 @@
 # Historique des versions
 
-## 7.4.0 — En développement
+## 7.5.0 — En développement
+
+- Regroupement facultatif des présences par espèce, caméra et site avec
+  un délai en minutes. La valeur 0 conserve le décompte habituel.
+- Comparaison des effectifs avant et après regroupement dans Statistiques.
+  L’actogramme indique le nombre de présences regroupées.
+- Les synthèses ODS et CSV reprennent le délai. Les segments de Passages,
+  les médias et la copie quotidienne du NAS restent inchangés.
+
+## 7.4.0 — Validée sur le serveur
 
 - Nouvelle section Météo et lune dans Statistiques. Comparaison des présences
   pour 100 heures selon la pluie, la température, la nébulosité, le vent,

@@ -45,7 +45,7 @@ from settings import SettingsError, SettingsStore  # noqa: E402
 from species import GROUPS, REFERENCE_SPECIES, SpeciesError, SpeciesStore  # noqa: E402
 from storage import NasTimeout, Storage  # noqa: E402
 
-__version__ = "7.4.0"
+__version__ = "7.5.0"
 
 log = logging.getLogger("rtsp-web")
 ID_RE = re.compile(r"^[a-z0-9_-]{1,32}$")
@@ -311,8 +311,11 @@ def create_app(ctx: dict) -> Flask:
             kept = "*"
         elif not species.exists(kept):
             abort(400, f"espèce inconnue : {kept}")
+        gap = request.args.get("delai", "0")
+        if not re.fullmatch(r"[0-9]{1,9}", gap):
+            abort(400, "Le délai doit être un nombre entier positif ou nul de minutes.")
         return {"since": noon("depuis"), "until": noon("jusqu", 1), "camera": camera,
-                "species": kept}
+                "species": kept, "gap": int(gap)}
 
     @app.get("/statistiques")
     def statistiques():
@@ -329,6 +332,8 @@ def create_app(ctx: dict) -> Flask:
             error = "La date de fin dépasse la période en cours."
         query = dict(dates, camera=filters["camera"] or "",
                      retenus=request.args.get("retenus", "tous"))
+        if filters["gap"]:
+            query["delai"] = filters["gap"]
         return render_template("statistiques.html", page=page, nav="statistiques",
                                cameras=stats.names, choices=species.list(), query=query,
                                today=today.isoformat(), error=error, unit=stats.unit_name,

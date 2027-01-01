@@ -37,13 +37,18 @@
       <option value="{{ id }}" {% if query.camera == id %}selected{% endif %}>{{ name }}</option>
       {% endfor %}
     </select></label>
-    <label class="stats-choice">Espèce<select class="btn" name="retenus">
+    <label class="stats-choice stats-species">Espèce<select class="btn" name="retenus">
       <option value="tous">Toutes</option>
       <option value="identifies" {% if query.retenus == 'identifies' %}selected{% endif %}>Marquages renseignés</option>
       {% for item in choices %}
       <option value="{{ item.key }}" {% if query.retenus == item.key %}selected{% endif %}>{{ item.name }}</option>
       {% endfor %}
     </select></label>
+    <label class="stats-gap">Délai (min)
+      <input class="btn" type="number" inputmode="numeric" name="delai" min="0" max="999999999"
+             value="{{ query.delai|default(0) }}" required aria-describedby="gap-help">
+    </label>
+    <div class="small muted" id="gap-help">À 0, aucun regroupement. Pour la même espèce sur la même caméra et le même site, le délai sépare deux événements indépendants. Il commence à la fin du dernier passage.</div>
     <button class="btn primary">Appliquer</button>
     <a href="/statistiques">Réinitialiser</a>
   </form>
@@ -53,10 +58,16 @@
   <div class="muted small">
     {% if unit == "nuit" %}Chaque nuit civile va de midi au lendemain midi et porte la date du soir.
     {% else %}Les jours civils vont de minuit à minuit.{% endif %}
+    {% if query.delai %}
+    <strong>Regroupement actif · {{ query.delai }} min</strong>
+    Les synthèses comptent chaque groupe au début de sa première présence dans la sélection.
+    Les passages non marqués, « Oiseau (espèce indéterminée) » et « Autre animal » restent distincts.
+    {% else %}
     Une présence peut regrouper plusieurs extraits. Un même animal peut passer plusieurs fois.
+    {% endif %}
   </div>
   <div class="stats-metrics">
-    <div class="card card-pad">Présences<strong>{{ data.count }}</strong></div>
+    <div class="card card-pad">Présences<strong>{{ data.count }}</strong>{% if query.delai %}<small>Avant regroupement · {{ data.original_count }}</small>{% endif %}</div>
     <div class="card card-pad">Heures surveillées<strong>{{ hours(data.seconds) }}</strong></div>
     <div class="card card-pad">Présences pour 100 h<strong>{{ number(data.rate) }}</strong></div>
   </div>

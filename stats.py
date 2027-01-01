@@ -473,12 +473,15 @@ class Stats(threading.Thread):
             UNION ALL SELECT min(start) FROM events
         )""", fetch=True)[0][0]
 
-    def export_events(self, since=None, until=None, camera=None, species=None):
+    def export_events(self, since=None, until=None, camera=None, species=None, gap=0):
         """Détail des segments et débuts de présence, issus de la même lecture."""
         events = []
         choices = {}
+        ends = {}
         for event in self.storage.activity_events(since, until, camera):
             root = event["continues"] or event["id"]
+            if gap:
+                ends[root] = max(ends.get(root, event["end"]), event["end"])
             tag, source = event["tag"], event["tag_source"]
             # Priorité aux corrections humaines, puis au premier segment
             # identifié. À priorité égale, conserver le premier choix.
@@ -498,6 +501,7 @@ class Stats(threading.Thread):
             return not species or tag == species
 
         segments, presences = [], []
+        groups = {}
         for event in events:
             _, tag = choices[event["continues"] or event["id"]]
             if tag == "false":
@@ -506,7 +510,18 @@ class Stats(threading.Thread):
                 segments.append(event)
             if not event["continues"] and matches(tag):
                 # Marquage collectif réservé aux synthèses, sans modifier le segment.
-                presences.append({"start": event["start"], "camera": event["camera"], "tag": tag})
+                presence = {"start": event["start"], "camera": event["camera"], "tag": tag}
+                if gap and tag not in ("", "oiseau", "autre"):
+                    # Temps d'absence depuis la fin du dernier passage, suites comprises.
+                    key = (self.site_at(event["start"]).id, event["camera"], tag)
+                    previous = groups.get(key)
+                    if previous and event["start"] - previous["end"] < gap * 60:
+                        previous["end"] = max(previous["end"], ends[event["id"]])
+                        previous["members"] += 1
+                        continue
+                    presence.update(end=ends[event["id"]], members=1)
+                    groups[key] = presence
+                presences.append(presence)
         return segments, presences
 
     def hourly(self, since=None, until=None, camera=None, species=None, events=None):
@@ -591,11 +606,11 @@ class Stats(threading.Thread):
                                phases=[(phase, phases[phase]) for phase in ("jour", "crépuscule", "nuit")]))
         return result
 
-    def dashboard(self, since, until, camera=None, species=None):
+    def dashboard(self, since, until, camera=None, species=None, gap=0):
         """Même sélection que les exports, avec cumul des secondes avant arrondi."""
         end = min(until, time.time())
         cameras = [camera] if camera else list(self.names)
-        _, events = self.export_events(since, end, camera, species)
+        _, events = self.export_events(since, end, camera, species, gap)
         events = [ev for ev in events if ev["camera"] in cameras]
         timelines = {cid: activity.Timeline(self.storage, cid, since, end) for cid in cameras}
         samples, actogram = [], []
@@ -621,6 +636,7 @@ class Stats(threading.Thread):
                                 rate=None if cid in outside else
                                 activity.rate(by_camera[cid], seconds, quality)))
         return dict(count=len(events), labels=labels, cameras=summary, rows=rows,
+                    original_count=sum(ev.get("members", 1) for ev in events),
                     series=activity.daily_series(samples), actogram=actogram,
                     solar_summary=self._solar_summary(rows),
                     conditions=activity.conditions(self, events, timelines, since, end),
@@ -640,7 +656,7 @@ class Stats(threading.Thread):
             local = dt.datetime.fromtimestamp(event["start"], site.zone)
             offset = (local if site.zone else local.astimezone()).strftime("%z")
             visits.append(dict(time=local.strftime("%H:%M:%S"), offset=offset[:3] + ":" + offset[3:],
-                               camera=self.names[event["camera"]],
+                               camera=self.names[event["camera"]], members=event.get("members", 1),
                                label=names.get(event["tag"], event["tag"])))
         return dict(date=start.date().isoformat(), site=site.name, site_id=site.id,
                     rise=clock(rise), setting=clock(setting), visits=visits, observed=False)

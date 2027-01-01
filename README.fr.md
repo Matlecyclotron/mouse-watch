@@ -58,8 +58,8 @@ Raspberry Pi + caméra          Serveur Debian                                  
 ## Installation ou mise à jour (Debian 12 ou 13)
 
 ```bash
-curl -L -o mouse-watch-7.4.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v7.4.0.tar.gz
-tar xzf mouse-watch-7.4.0.tar.gz && cd mouse-watch-7.4.0
+curl -L -o mouse-watch-7.5.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v7.5.0.tar.gz
+tar xzf mouse-watch-7.5.0.tar.gz && cd mouse-watch-7.5.0
 sudo ./install.sh            # ou : sudo ./install.sh --sans-ia
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -70,7 +70,7 @@ passez par Git sur le serveur, après `gh auth login` :
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v7.4.0
+cd mouse-watch && git checkout v7.5.0
 ```
 
 Ouvrez ensuite `http://<adresse-du-serveur>:8080/`.
@@ -407,6 +407,21 @@ Les heures avec journal incomplet, historique approximatif ou présence hors
 surveillance sont exclues pour la caméra concernée. Les filtres de la page
 s’appliquent aux six tableaux. Vérifiez les heures disponibles avant de
 comparer des taux. Une association observée ne permet pas de conclure à une cause.
+
+**Événements indépendants.** Dans Statistiques, le champ *Délai (min)*
+vaut 0 par défaut. Avec 30, deux présences de la même espèce sur la même
+caméra et le même site sont regroupées si moins de 30 minutes séparent la
+fin de la première du début de la suivante. Chaque retour relance le délai.
+À exactement 30 minutes, un nouvel événement commence. Les passages sans
+marquage, *Oiseau (espèce indéterminée)* et *Autre animal* restent distincts.
+
+Le regroupement commence dans la sélection et peut franchir minuit.
+Les graphiques, les taux et les synthèses comptent chaque groupe au début
+de sa première présence. L’actogramme en indique l’effectif. L’API accepte
+par exemple `/api/export.csv?table=heures&delai=30`. La notice ODS ou ZIP
+rappelle le délai. Les segments de *Passages*, les médias et la copie
+quotidienne sur le NAS restent inchangés. Remettez 0 puis cliquez sur
+*Appliquer* pour retrouver le décompte initial.
 
 ## Données d'activité
 
