@@ -58,8 +58,8 @@ Raspberry Pi + caméra          Serveur Debian                                  
 ## Installation ou mise à jour (Debian 12 ou 13)
 
 ```bash
-curl -L -o mouse-watch-6.9.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.9.0.tar.gz
-tar xzf mouse-watch-6.9.0.tar.gz && cd mouse-watch-6.9.0
+curl -L -o mouse-watch-6.10.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.10.0.tar.gz
+tar xzf mouse-watch-6.10.0.tar.gz && cd mouse-watch-6.10.0
 sudo ./install.sh            # ou : sudo ./install.sh --sans-ia
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -70,7 +70,7 @@ passez par Git sur le serveur, après `gh auth login` :
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v6.9.0
+cd mouse-watch && git checkout v6.10.0
 ```
 
 Ouvrez ensuite `http://<adresse-du-serveur>:8080/`.
@@ -141,7 +141,7 @@ Extrait :
 storage:
   nas_dir: /mnt/nas/cameras              # vide : stockage local seul
   local_dir: /var/lib/rtsp-web/pending   # tampon si le NAS ne répond pas
-  keep_days: 0                           # 0 = jamais d'effacement automatique
+  keep_days: 0                           # 0 = pas de limite générale de conservation
 
 video:
   buffer_minutes: 30                     # tampon de l'enregistrement continu
@@ -249,11 +249,8 @@ de l'objet. Il ne reconnaît pas l'espèce : c'est le rôle de BioCLIP 2
 - Trois images du passage sont analysées (la plus grande tache détectée et
   deux autres réparties sur la durée) ; un animal vu sur l'une suffit.
 - **Rien vu** : le passage est marqué « fausse alerte (auto) » et masqué
-  de la page Passages (filtre *Fausses alertes* pour vérifier). Il reste
-  sur le NAS. Si le détecteur s'est trompé, marquez le passage : votre
-  marquage n'est jamais modifié par l'analyse.
-- **Personne ou véhicule** : même traitement par défaut, ce qui évite de
-  garder des images de passants.
+  de la page Passages (filtre *Fausses alertes* pour vérifier).
+- **Personne ou véhicule** : même traitement par défaut.
 - **Animal** : la photo retenue devient l'image où l'animal est le mieux
   vu, et son cadre s'affiche dans la visionneuse (bouton *Cadre du
   détecteur*).
@@ -272,6 +269,17 @@ Réglages, dans la section `ai` de `config.yaml` :
 | `threads` | cœurs du processeur utilisés | 2 |
 | `on_empty` | rien vu : `hide` (fausse alerte), `delete` (suppression) ou `keep` | `hide` |
 | `on_person` | personne ou véhicule : `hide`, `delete` ou `keep` | `hide` |
+
+**Vidéos des fausses alertes.** Après confirmation d'un marquage manuel,
+la suppression définitive des vidéos des segments marqués démarre aussitôt.
+En mode `hide`, l'IA laisse sept jours après le classement pour vérifier
+la vidéo. La visionneuse indique l'échéance. Marquer une espèce ou choisir
+*Non marqué* avant l'échéance annule la suppression. Les photos, vignettes
+et fiches restent soumises à la durée générale `storage.keep_days`.
+Cette règle s'applique aussi avec `keep_days: 0`. Si le NAS est indisponible,
+le nettoyage reprend à son retour. Les alertes déjà classées avant la
+mise à jour restent intactes. L'option IA `delete` supprime toujours
+l'ensemble des fichiers dès l'analyse.
 
 **Passages enregistrés avant le tri.** Le bouton *Analyser les passages
 anciens*, dans la carte **Tri automatique** de la page Réglages, les soumet

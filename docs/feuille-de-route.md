@@ -303,7 +303,8 @@ journaliers concordent avec les passages après regroupement des suites.
 La journée de migration est marquée partielle et son taux reste vide.
 
 **Suivi du 26 décembre.** Le journal de surveillance couvre les six journées
-complètes du 20 au 25 décembre. La copie quotidienne sur le NAS reste à vérifier.
+complètes du 20 au 25 décembre. Copie quotidienne vérifiée le 1er janvier
+2027 (voir le bilan de la 6.9).
 
 ## Version 6.7 (livrée) — Activité horaire
 
@@ -329,7 +330,7 @@ les deux taux journaliers sont vides. Les décomptes et les durées des 947
 lignes horaires concordent avec les synthèses des 31 journées exportées.
 
 **Suivi du 26 décembre.** La première journée complète du journal a été
-vérifiée. La copie automatique de `heures.csv` sur le NAS reste à contrôler.
+vérifiée. Copie de `heures.csv` contrôlée le 1er janvier 2027 (voir la 6.9).
 
 ## Version 6.8 (livrée) — Journées solaires et nuits
 
@@ -350,8 +351,8 @@ dont 199 de jour et 64 de nuit. Les décomptes et les durées des 47 journées
 solaires et des 47 nuits concordent avec les 1 119 lignes de la feuille Heures.
 Les taux et les périodes partielles aux bornes de l’export ont été vérifiés.
 
-**Suivi.** Vérifier la copie automatique de `journees_solaires.csv` et
-`nuits_solaires.csv` sur le NAS.
+**Suivi du 1er janvier 2027.** Copie automatique de `journees_solaires.csv`
+et `nuits_solaires.csv` vérifiée sur le NAS (voir la 6.9).
 
 ## Version 6.9 (livrée) — Validation croisée des exports et performances
 
@@ -385,8 +386,46 @@ cumulées des synthèses horaires et solaires diffèrent de 6 microsecondes.
 Les 4 303 taux horaires et solaires renseignés ont été recalculés sans écart
 à la précision affichée.
 
-**Suivi.** Comparer l’ODS et le ZIP du serveur sur les mêmes dates révolues
-et vérifier les CSV après la copie quotidienne sur le NAS.
+**Contrôle du NAS le 1er janvier 2027.** À 7 h 00 min 08 s, les cinq CSV
+du mode jour et `LISEZMOI.txt` ont été mis à jour dans `statistiques/`.
+L’ancien `nuits.csv` du 1er décembre correspond au mode nuit. Les nuits
+solaires sont bien à jour dans `nuits_solaires.csv`.
+
+Comparaison de l’ODS et du ZIP du 26 décembre avec la copie du NAS sur
+les dates révolues jusqu’au 25 décembre inclus, en excluant la nuit du
+25 au 26. Les 81 961 cellules de données concordent sur 247 segments,
+1 104 lignes horaires, 37 jours civils, 46 journées solaires et 46 nuits.
+La notice du NAS est identique à celle du ZIP.
+
+Sur la copie complète du NAS, les 313 segments correspondent à 303 présences,
+dont 221 de jour et 82 de nuit. Les décomptes concordent pour chaque heure,
+jour civil et cycle solaire. Les durées cumulées des synthèses horaires et
+solaires diffèrent de 4 microsecondes. Les 5 140 taux horaires et solaires
+renseignés concordent à la précision affichée.
+
+Pour retrouver ces présences dans `passages.csv`, compter les identifiants
+distincts en prenant `suite_de` si renseigné, sinon `id`. Le 31 décembre,
+quatre suites renvoient à un premier segment de 1 h 42 min 37 s absent du
+détail. Cette présence est bien comptée une seule fois dans les synthèses.
+
+## Version 6.10 (en développement) — Vidéos des fausses alertes
+
+Après confirmation manuelle, les vidéos des segments marqués sont supprimées
+dès que possible. En mode `hide`, le délai est de sept jours à partir du
+classement automatique. Une correction avant l'échéance annule la suppression.
+Les photos et les fiches sont conservées. Les classements antérieurs à la
+migration et l'analyse des anciens passages ne déclenchent aucun effacement.
+
+**Essais locaux du 1er janvier 2027.** Les 41 tests passent, dont six sur la
+conservation des extraits. Deux dossiers temporaires simulent le serveur et
+le NAS. Les essais couvrent la migration, les corrections, les segments liés,
+les échecs d'écriture et la reprise après interruption. Dans Chromium, la
+visionneuse et la sélection groupée ont été vérifiées sur données fictives
+à 390 et 1 366 pixels de large.
+
+**Validation à prévoir sur le serveur Debian.** Contrôler sur des passages
+de test la conservation des photos et fiches, la disparition des MP4 sur le
+NAS et le maintien de la vidéo après correction d'une fausse alerte automatique.
 
 ## Version 7 : page Statistiques
 

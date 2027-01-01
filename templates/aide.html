@@ -62,6 +62,7 @@
     <ul>
       <li><strong>Animal</strong> : la photo retenue devient l'image où il est le mieux vu ; son cadre s'affiche dans la visionneuse de la page Passages.</li>
       <li><strong>Rien vu</strong>, <strong>personne ou véhicule</strong> : selon le réglage, le passage est classé « fausse alerte (auto) » et masqué, supprimé, ou gardé.</li>
+      <li><strong>Vidéos des fausses alertes.</strong> Après confirmation de votre marquage, les vidéos des segments concernés sont supprimées définitivement dès que le stockage est disponible. Les photos et fiches restent disponibles. En mode <code>hide</code>, le tri automatique laisse sept jours à compter du classement. Dans Passages, choisissez le filtre « Fausses alertes » pour vérifier les vidéos avant la date indiquée. Choisir une espèce ou « Non marqué » à temps annule la suppression. La mise à jour conserve les anciennes alertes.</li>
       <li>Un marquage fait par vous n'est jamais modifié.</li>
       <li><strong>Espèce</strong> : BioCLIP 2 compare l'animal, dans son cadre, aux espèces de votre liste qui ont un nom latin (onglet Espèces) et à une quarantaine d'espèces courantes en France. Si une espèce de votre liste atteint le seuil (85 % par défaut), le passage est marqué de cette espèce, avec la mention « auto ». Sinon, les trois meilleures propositions s'affichent dans la visionneuse, sans marquage.</li>
       <li>Une espèce courante absente de votre liste n'est jamais marquée automatiquement ; proposée dans la visionneuse, elle s'ajoute à la liste d'un clic.</li>
@@ -104,7 +105,7 @@
     <dl class="help-dl">
       <dt><code>storage.nas_dir</code></dt><dd>Dossier du NAS monté sur le serveur (vide : stockage local seul).</dd>
       <dt><code>storage.local_dir</code></dt><dd>Dossier d'attente sur le serveur.</dd>
-      <dt><code>storage.keep_days</code></dt><dd>Durée de conservation en jours ; 0 : jamais d'effacement automatique.</dd>
+      <dt><code>storage.keep_days</code></dt><dd>Durée générale en jours. La valeur 0 désactive la limite générale. Les vidéos des fausses alertes suivent la règle décrite dans Tri automatique.</dd>
     </dl>
   </section>
 

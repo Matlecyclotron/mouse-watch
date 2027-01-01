@@ -25,6 +25,7 @@ log = logging.getLogger("rtsp-web.storage")
 
 PROBE_INTERVAL = 10       # secondes entre deux vérifications du NAS
 NAS_TIMEOUT = 15          # délai maximal d'une opération sur le NAS
+AI_CLIP_DELAY = 7 * 86400  # délai après le classement automatique en fausse alerte
 THUMB_WIDTH = 480
 AI_LABELS = ("animal", "person", "vehicle", "empty")
 
@@ -81,10 +82,14 @@ class Storage(threading.Thread):
             # (présence plus longue que la durée maximale d'un passage)
             self._db.execute("ALTER TABLE events ADD COLUMN continues TEXT NOT NULL DEFAULT ''")
         self._db.execute("CREATE INDEX IF NOT EXISTS events_continues ON events(continues)")
+        if "clip_due" not in columns:           # 6.10 : laisser les archives intactes
+            self._db.execute("ALTER TABLE events ADD COLUMN clip_due REAL")
+        self._db.execute("CREATE INDEX IF NOT EXISTS events_clip_due ON events(location, clip_due) "
+                         "WHERE deleted=0 AND (clip_due IS NOT NULL OR clip_state='removing')")
         self._migrate_species()
         self._migrate_activity()
         # Extraits ou analyses en cours lors d'un arrêt : perdus, la photo reste
-        self._db.execute("UPDATE events SET clip_state='failed' WHERE clip_state='pending'")
+        self._db.execute("UPDATE events SET clip_state='failed', clip_due=NULL WHERE clip_state='pending'")
         self._db.execute("UPDATE events SET ai_state='failed' WHERE ai_state='pending'")
         self._db.execute("UPDATE events SET sp_state='failed' WHERE sp_state='pending'")
         self._db.commit()
@@ -207,10 +212,10 @@ class Storage(threading.Thread):
     def _row(row) -> dict:
         (eid, camera, start, end, size, rel, location, clip_state, tag, deleted,
          tag_source, ai_state, ai_label, ai_conf, ai_json,
-         sp_state, sp_key, sp_conf, sp_json, continues) = row
+         sp_state, sp_key, sp_conf, sp_json, continues, clip_due) = row
         return {"id": eid, "camera": camera, "start": start, "end": end,
                 "duration": round(end - start, 1), "size": round(size, 1),
-                "file": rel, "location": location, "clip_state": clip_state,
+                "file": rel, "location": location, "clip_state": clip_state, "clip_due": clip_due,
                 "clip": rel[:-4] + ".mp4" if clip_state == "ok" and not deleted else None,
                 "tag": tag, "tag_source": tag_source, "deleted": bool(deleted),
                 "continues": continues,
@@ -282,7 +287,7 @@ class Storage(threading.Thread):
         if event is None or event["deleted"]:  # passage supprimé entre-temps
             return
         if data is None:
-            self._sql("UPDATE events SET clip_state='failed' WHERE id=?", (eid,))
+            self._sql("UPDATE events SET clip_state='failed', clip_due=NULL WHERE id=?", (eid,))
             log.warning("[%s] extrait vidéo indisponible pour %s", event["camera"], event["file"])
             self._wake.set()
             return
@@ -353,15 +358,21 @@ class Storage(threading.Thread):
             SELECT DISTINCT coalesce(nullif(continues,''),id) FROM events WHERE {where}
         )
         SELECT id,camera,start,end,size,rel,location,clip_state,tag,deleted,
-               tag_source,ai_state,ai_label,ai_conf,'',sp_state,sp_key,sp_conf,'',continues
+               tag_source,ai_state,ai_label,ai_conf,'',sp_state,sp_key,sp_conf,'',continues,clip_due
         FROM events WHERE id IN roots OR continues IN roots ORDER BY start,id"""
         return (self._row(row) for row in self._sql(query, args, fetch=True))
 
-    def set_tag(self, eid: str, tag: str, source: str = "user"):
-        """Marque un passage. La validité du marquage est vérifiée par l'appelant
-        (liste des espèces) ; source vaut « user » ou « ai »."""
-        self._sql("UPDATE events SET tag=?, tag_source=? WHERE id=?",
-                  (tag, source if tag else "", eid))
+    def set_tag(self, eid: str, tag: str, source: str = "user", *, backfill=False):
+        """Le délai part du classement, même pour une capture plus ancienne."""
+        due = None
+        if tag == "false" and not backfill:
+            due = time.time() + (AI_CLIP_DELAY if source == "ai" else 0)
+        self._sql("""UPDATE events SET tag=?, tag_source=?,
+                     clip_due=CASE WHEN clip_state IN ('pending','ok') THEN ? END
+                     WHERE id=? AND (? != 'ai' OR tag_source!='user')""",
+                  (tag, source if tag else "", due, eid, source))
+        if due is not None:
+            self._wake.set()
 
     def tag_by_user(self, eid: str, tag: str) -> list:
         """Marquage par l'utilisateur, étendu aux autres morceaux de la même
@@ -377,9 +388,13 @@ class Storage(threading.Thread):
                 "SELECT id FROM events WHERE (id=? OR continues=?) AND id!=? AND deleted=0 "
                 "AND (tag_source!='user' OR tag=?)", (root, root, eid, old))]
             ids = [eid] + others
-            self._db.executemany("UPDATE events SET tag=?, tag_source=? WHERE id=?",
-                                 [(tag, "user" if tag else "", i) for i in ids])
+            due = time.time() if tag == "false" else None
+            self._db.executemany("""UPDATE events SET tag=?, tag_source=?,
+                clip_due=CASE WHEN clip_state IN ('pending','ok') THEN ? END WHERE id=?""",
+                [(tag, "user" if tag else "", due, i) for i in ids])
             self._db.commit()
+        if due is not None:
+            self._wake.set()
         return ids
 
     def set_ai_result(self, eid: str, state: str, label: str = "", conf: float = 0.0,
@@ -520,7 +535,7 @@ class Storage(threading.Thread):
     def _move_pending(self):
         # Un passage attend son extrait vidéo et son analyse avant d'être copié
         rows = self._sql("SELECT id, rel FROM events WHERE location='pending' AND deleted=0 "
-                         "AND clip_state!='pending' AND ai_state!='pending' "
+                         "AND clip_state NOT IN ('pending','removing') AND ai_state!='pending' "
                          "ORDER BY start LIMIT 50", fetch=True)
         for eid, rel in rows:
             self._on_nas(self._copy_one, rel, timeout=60)
@@ -530,6 +545,61 @@ class Storage(threading.Thread):
             _prune_empty_dirs(self.local_dir, os.path.dirname(rel))
             with self._status_lock:
                 self._status["last_copy"] = time.time()
+
+    def _remove_false_clip(self, eid, location, rel):
+        """Réserver la suppression au dernier moment, dans le fil qui écrit le fichier."""
+        root = self.local_dir if location == "pending" else self.nas_dir
+        base = os.path.join(root, rel[:-4])
+        # Un partage démonté peut laisser un répertoire vide au point de montage.
+        os.stat(base + ".jpg")
+        with self._db_lock:
+            cur = self._db.execute("""UPDATE events SET clip_state='removing'
+                WHERE id=? AND location=? AND deleted=0 AND
+                (clip_state='removing' OR (clip_state='ok' AND tag='false' AND clip_due<=?))""",
+                (eid, location, time.time()))
+            self._db.commit()
+            if not cur.rowcount:
+                return
+        # En cas d'arrêt ou de panne, reprendre sans garder le verrou SQLite sur le NAS.
+        try:
+            _remove(base + ".mp4")
+        except OSError:
+            # La vidéo est encore disponible. Une correction doit pouvoir annuler la reprise.
+            self._sql("""UPDATE events SET clip_state='ok' WHERE id=? AND deleted=0
+                         AND clip_state='removing'""", (eid,))
+            raise
+        path = base + ".json"
+        try:
+            with open(path, encoding="utf-8") as fh:
+                meta = json.load(fh)
+        except FileNotFoundError:
+            meta = {}
+        except ValueError:
+            log.warning("Fiche illisible, conservée telle quelle : %s", path)
+            meta = {}
+        if isinstance(meta, dict) and "video" in meta:
+            del meta["video"]
+            with open(path + ".part", "w", encoding="utf-8") as fh:
+                json.dump(meta, fh, indent=2, ensure_ascii=False)
+            os.replace(path + ".part", path)
+        self._sql("UPDATE events SET clip_state='none', clip_due=NULL WHERE id=?", (eid,))
+        log.info("Fausse alerte : extrait vidéo supprimé pour %s", eid)
+
+    def _cleanup_clips(self, location):
+        rows = self._sql("""SELECT id, rel FROM events WHERE deleted=0 AND location=?
+            AND (clip_due IS NOT NULL OR clip_state='removing') AND ai_state!='pending'
+            AND (clip_state='removing' OR (tag='false' AND clip_state='ok' AND clip_due<=?))
+            ORDER BY clip_due LIMIT 50""", (location, time.time()), fetch=True)
+        for eid, rel in rows:
+            try:
+                if location == "nas":
+                    self._on_nas(self._remove_false_clip, eid, location, rel)
+                else:
+                    self._remove_false_clip(eid, location, rel)
+            except (OSError, NasTimeout) as exc:
+                log.warning("Suppression de la vidéo de %s différée : %s", eid, exc)
+                if isinstance(exc, NasTimeout):
+                    break
 
     def _cleanup(self):
         if self.keep_days <= 0:
@@ -547,6 +617,7 @@ class Storage(threading.Thread):
     def run(self):
         last_cleanup = 0
         while True:
+            self._cleanup_clips("pending")
             if self.nas_dir:
                 try:
                     state, message = self._on_nas(self._probe)
@@ -556,6 +627,7 @@ class Storage(threading.Thread):
                 self._set_status(state, message)
                 if state == "ok":
                     try:
+                        self._cleanup_clips("nas")
                         self._move_pending()
                     except (OSError, NasTimeout) as exc:
                         self._set_status("unreachable", f"Copie interrompue : {exc}")

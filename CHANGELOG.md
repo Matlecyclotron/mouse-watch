@@ -1,5 +1,16 @@
 # Historique des versions
 
+## 6.10.0 — En préparation
+
+- Après confirmation d’une fausse alerte manuelle, suppression immédiate
+  des extraits vidéo des segments marqués. Photos, vignettes et fiches conservées.
+- En mode `hide`, suppression de la vidéo sept jours après le classement
+  automatique. La visionneuse indique l’échéance. Corriger le classement
+  avant cette date annule la suppression.
+- Migration SQLite sans suppression rétroactive. Reprise des suppressions
+  après redémarrage ou indisponibilité du NAS. L’analyse des anciens
+  passages reste sans suppression.
+
 ## 6.9.0 — 2026-12-26
 
 - Écriture progressive des lignes de Passages et des CSV dans le ZIP pour
