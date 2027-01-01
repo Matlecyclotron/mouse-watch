@@ -623,6 +623,7 @@ class Stats(threading.Thread):
         return dict(count=len(events), labels=labels, cameras=summary, rows=rows,
                     series=activity.daily_series(samples), actogram=actogram,
                     solar_summary=self._solar_summary(rows),
+                    conditions=activity.conditions(self, events, timelines, since, end),
                     historical=historical, seconds=total if any(
                         c["seconds"] is not None for c in summary) else None,
                     rate=activity.rate(len(events), total, "complète") if reliable else None)

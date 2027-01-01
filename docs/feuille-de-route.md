@@ -5,7 +5,7 @@
 
 La version 7.0.0 du 1er janvier 2027 réunit la page Statistiques et la gestion
 des vidéos des fausses alertes développée sur la branche 6.10. Le fonctionnement des versions
-7.0 à 7.2 a été confirmé sur le serveur Debian.
+7.0 à 7.3 a été confirmé sur le serveur Debian.
 
 La souris ayant quitté son terrier, l'outil s'est ouvert à toute la faune sauvage : la version 6 a apporté le tri automatique par MegaDetector, la version 6.1 le thème sombre, les Réglages en onglets et le mode d'emploi. La version 6.2 a ajouté l'identification des espèces par BioCLIP 2, validée sur le serveur le 4 décembre 2026. La version 6.3 a ajouté l'application pour téléphone (PWA), accessible par Tailscale, validée le 4 décembre 2026. La version 6.4 corrige l'enregistrement des présences de plus d'une minute, validée sur le serveur le 6 décembre 2026. La version 6.5 regroupe par rôle les commandes de la visionneuse, validée sur le serveur le 6 décembre 2026 ; la photo haute définition prise par le Pi y a été essayée puis écartée. Les versions 6.6 à 6.9 ont fiabilisé les durées de surveillance et les exports horaires et solaires.
 
@@ -472,7 +472,7 @@ corrections, des dates sans surveillance, des sites sans coordonnées et
 des heures répétées en automne. Dans Chromium, contrôle de 45 dates
 simulées, de la pagination et des axes à minuit et midi.
 
-## Version 7.3 (en développement) — Premiers et derniers passages
+## Version 7.3 (validée) — Premiers et derniers passages
 
 Le tableau affiche les écarts au lever et au coucher du soleil, inversés
 pour les nuits civiles. Deux graphiques donnent les écarts médians et les
@@ -485,9 +485,19 @@ des crépuscules, des médianes sur deux caméras, des périodes tronquées et
 du passage à l’heure d’hiver. Affichage vérifié dans Chromium sur 45 dates
 simulées, en mode nuit sur téléphone et en mode jour sur ordinateur.
 
-## Suite prévue pour la version 7
+## Version 7.4 (en développement) — Météo et lune
 
-La suite prévoit de comparer les jours avec ou sans pluie et d’étudier l’activité selon la température, la couverture nuageuse et, pour les espèces nocturnes, l’éclairement de la lune.
+Six tableaux comparent les taux pour 100 heures par condition. La météo
+est regroupée par heure. La présence de la lune et sa fraction éclairée
+sont comparées uniquement entre le coucher et le lever du soleil.
+Les relevés absents sont traités séparément pour chaque facteur.
+
+**Essais locaux.** Deux caméras, durées inégales, journal partiel,
+mesures absentes, horaires des cumuls de pluie, changement de visibilité
+de la lune et présence aux bornes des intervalles. Contrôle du rendu
+dans Chromium sur 45 dates simulées.
+
+## Suite prévue pour la version 7
 
 Les passages rapprochés peuvent être regroupés en « événements indépendants », avec un délai réglable, comme dans les études par piège photographique. Les graphiques sont dessinés en SVG dans le navigateur, sans accès Internet.
 
@@ -543,7 +553,8 @@ La qualité de la détection dépend autant de l'installation que du logiciel ; 
 | Visionneuse et commandes de marquage | Version 6.5 (livrée) | Faible | Version 6.4 |
 | Journal de surveillance, synthèses horaires et solaires, exports | Versions 6.6 à 6.9 (livrées) | Moyenne | Version 6.5 |
 | Conservation des vidéos de fausses alertes | Version 6.10 (intégrée à la 7.0) | Faible | Version 6.9 |
-| Premiers et derniers passages et phases solaires | Version 7.3 (en développement) | Moyenne | Version 7.2 |
+| Météo et lune | Version 7.4 (en développement) | Moyenne | Version 7.3 |
+| Premiers et derniers passages et phases solaires | Version 7.3 (validée) | Moyenne | Version 7.2 |
 | Actogramme et courbes solaires | Version 7.2 (validée) | Moyenne | Version 7.1 |
 | Graphique d’activité et tendance sur sept périodes | Version 7.1 (validée) | Moyenne | Version 7.0 |
 | Tableau de bord Statistiques | Version 7.0 (livrée) | Moyenne | Versions 5 et 6, quelques semaines de données |

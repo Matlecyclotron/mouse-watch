@@ -58,8 +58,8 @@ Raspberry Pi + caméra          Serveur Debian                                  
 ## Installation ou mise à jour (Debian 12 ou 13)
 
 ```bash
-curl -L -o mouse-watch-7.3.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v7.3.0.tar.gz
-tar xzf mouse-watch-7.3.0.tar.gz && cd mouse-watch-7.3.0
+curl -L -o mouse-watch-7.4.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v7.4.0.tar.gz
+tar xzf mouse-watch-7.4.0.tar.gz && cd mouse-watch-7.4.0
 sudo ./install.sh            # ou : sudo ./install.sh --sans-ia
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -70,7 +70,7 @@ passez par Git sur le serveur, après `gh auth login` :
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v7.3.0
+cd mouse-watch && git checkout v7.4.0
 ```
 
 Ouvrez ensuite `http://<adresse-du-serveur>:8080/`.
@@ -391,6 +391,22 @@ avec un journal complet, des repères solaires et toutes les présences sous
 surveillance. Un arrêt enregistré peut donc limiter les observations.
 Les lignes hors synthèse restent consultables. Une présence unique fournit
 les deux horaires. Les filtres de la page s’appliquent à ces calculs.
+
+**Météo et lune** compare les présences pour 100 heures selon la pluie,
+la température, la couverture nuageuse, le vent et l’humidité. Les relevés
+sont horaires. Un cumul de pluie positif classe l’heure entière avec pluie.
+Les valeurs manquantes excluent uniquement le facteur concerné.
+
+La comparaison lunaire couvre le coucher au lever du soleil, crépuscules
+compris. Elle sépare la lune couchée et la lune levée par tranches de 25 %
+de sa fraction éclairée, estimée au milieu de chaque intervalle. Il s’agit
+d’une indication astronomique, sans mesure de la lumière reçue au sol.
+
+Chaque caméra contribue ses durées réellement surveillées, même sans passage.
+Les heures avec journal incomplet, historique approximatif ou présence hors
+surveillance sont exclues pour la caméra concernée. Les filtres de la page
+s’appliquent aux six tableaux. Vérifiez les heures disponibles avant de
+comparer des taux. Une association observée ne permet pas de conclure à une cause.
 
 ## Données d'activité
 

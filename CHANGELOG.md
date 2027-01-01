@@ -1,6 +1,14 @@
 # Historique des versions
 
-## 7.3.0 — En développement
+## 7.4.0 — En développement
+
+- Nouvelle section Météo et lune dans Statistiques. Comparaison des présences
+  pour 100 heures selon la pluie, la température, la nébulosité, le vent,
+  l’humidité relative et la présence de la Lune pendant la nuit.
+- Durées et décomptes par condition, en tenant compte des interruptions,
+  des relevés manquants et des filtres de la page.
+
+## 7.3.0 — Validée sur le serveur
 
 - Dans Statistiques, comparaison des premiers et derniers passages aux heures
   du lever et du coucher. En mode nuit, les repères sont le coucher puis

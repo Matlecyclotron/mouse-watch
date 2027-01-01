@@ -60,8 +60,8 @@ Raspberry Pi + camera          Debian server                                   B
 ## Installing or upgrading (Debian 12 or 13)
 
 ```bash
-curl -L -o mouse-watch-7.3.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v7.3.0.tar.gz
-tar xzf mouse-watch-7.3.0.tar.gz && cd mouse-watch-7.3.0
+curl -L -o mouse-watch-7.4.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v7.4.0.tar.gz
+tar xzf mouse-watch-7.4.0.tar.gz && cd mouse-watch-7.4.0
 sudo ./install.sh            # or: sudo ./install.sh --sans-ia (without AI)
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -72,7 +72,7 @@ Git on the server, after `gh auth login`:
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v7.3.0
+cd mouse-watch && git checkout v7.4.0
 ```
 
 Then open `http://<server-address>:8080/`.
@@ -377,6 +377,22 @@ with at least one visit, a complete status log, known solar times and all
 visits within monitoring intervals. Recorded downtime can still limit
 observations. Excluded rows remain visible. A single visit supplies both
 times. Dashboard filters apply to this analysis.
+
+**Météo et lune** compares visits per 100 monitored hours by rain,
+temperature, cloud cover, wind and relative humidity. Weather observations
+are hourly. A positive precipitation total marks the entire hour as wet.
+Missing values only exclude the affected factor.
+
+Moon comparisons cover sunset to sunrise, including twilight. They separate
+time below the horizon from time above it, grouped by the illuminated
+fraction in 25% bands estimated at the midpoint of each interval. This is
+an astronomical estimate, not a measurement of light at ground level.
+
+Each camera contributes actual monitored time, including hours without
+visits. Hours with incomplete or historical logs or visits outside monitored
+intervals are excluded for that camera. Dashboard filters apply to all six
+tables. Check durations before comparing rates. Associations alone do not
+establish causation.
 
 ## Activity data
 

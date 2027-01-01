@@ -3,6 +3,7 @@
 """Calculs d'activité sur des intervalles UTC semi-ouverts [début, fin[."""
 import datetime as dt
 import json
+import math
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 
@@ -48,6 +49,83 @@ def daily_series(samples):
             point["mean"] = round(visits / 7, 2)
             point["trend"] = rate(visits, sum(p["seconds"] for p in window), "complète")
     return series
+
+
+# Bornes inférieures incluses. La pluie distingue le cumul nul du cumul positif.
+CONDITIONS = {
+    "pluie": ("Pluie", (), ("Sans pluie", "Avec pluie")),
+    "temperature": ("Température", (0, 5, 10, 15, 20, 25),
+                    ("< 0 °C", "0 à < 5 °C", "5 à < 10 °C", "10 à < 15 °C",
+                     "15 à < 20 °C", "20 à < 25 °C", "≥ 25 °C")),
+    "nuages": ("Couverture nuageuse", (25, 50, 75),
+               ("< 25 %", "25 à < 50 %", "50 à < 75 %", "≥ 75 %")),
+    "vent": ("Vent", (5, 15, 30), ("< 5 km/h", "5 à < 15 km/h", "15 à < 30 km/h", "≥ 30 km/h")),
+    "humidite": ("Humidité relative", (40, 60, 80),
+                 ("< 40 %", "40 à < 60 %", "60 à < 80 %", "≥ 80 %")),
+    "lune": ("Lune pendant la nuit", (25, 50, 75),
+             ("Couchée", "Levée · < 25 %", "Levée · 25 à < 50 %", "Levée · 50 à < 75 %", "Levée · ≥ 75 %")),
+}
+
+
+def conditions(stats, events, timelines, since, until):
+    """Comparer chaque facteur sur ses propres heures de surveillance exploitables."""
+    result = {key: dict(title=title, seconds=0., groups=[
+        dict(label=label, count=0, seconds=0.) for label in labels])
+        for key, (title, _, labels) in CONDITIONS.items()}
+
+    def add(key, index, seconds, count):
+        group = result[key]["groups"][index]
+        group["seconds"] += seconds
+        group["count"] += count
+        result[key]["seconds"] += seconds
+
+    times = defaultdict(list)
+    for event in events:
+        times[event["camera"]].append(event["start"])
+    # Parcourir uniquement les heures avec surveillance, même pour une longue sélection.
+    hours = set()
+    for timeline in timelines.values():
+        for start, end in zip(timeline.observed.starts, timeline.observed.ends):
+            hours.update(range(int(max(start, since) // 3600), math.ceil(min(end, until) / 3600)))
+    for hour in sorted(hours):
+        a, stop = max(since, hour * 3600), min(until, (hour + 1) * 3600)
+        while a < stop:
+            site = stats.site_at(a)
+            b = next((s.start for s in stats.sites[1:] if a < s.start < stop), stop)
+            weather = stats.weather_hour(a)
+            phases = None
+            for cid, timeline in timelines.items():
+                seconds, quality = timeline.coverage(a, b)
+                if quality != "complète" or not seconds:
+                    continue
+                stamps = times[cid]
+                visits = stamps[bisect_left(stamps, a):bisect_left(stamps, b)]
+                if any(ts not in timeline.observed for ts in visits):
+                    continue
+                for key, value in weather.items():
+                    if value is not None:
+                        index = int(value > 0) if key == "pluie" else bisect_right(CONDITIONS[key][1], value)
+                        add(key, index, seconds, len(visits))
+                if site.lat is None:
+                    continue
+                if phases is None:
+                    phases = list(astro.phases(a, b, site.lat, site.lon))
+                for start, end, phase, up in phases:
+                    if phase == "jour":
+                        continue
+                    duration = timeline.observed.seconds(start, end)
+                    if duration:
+                        index = 0
+                        if up:
+                            light = astro.moon_illumination((start + end) / 2)
+                            index = 1 + bisect_right(CONDITIONS["lune"][1], light)
+                        add("lune", index, duration, bisect_left(visits, end) - bisect_left(visits, start))
+            a = b
+    for factor in result.values():
+        for group in factor["groups"]:
+            group["rate"] = rate(group["count"], group["seconds"], "complète")
+        factor["peak"] = max(g["rate"] or 0 for g in factor["groups"])
+    return result
 
 
 class Intervals:

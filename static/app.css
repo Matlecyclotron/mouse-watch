@@ -468,3 +468,27 @@ dl.help-dl dd { margin: 0; }
 @media (max-width: 760px) {
   .solar-panels { grid-template-columns: 1fr; gap: .75rem; }
 }
+
+/* Météo et lune */
+.condition-list { display: grid; gap: .6rem; }
+.condition { background: var(--surface-2); padding: 0 .9rem; border-radius: 6px; min-width: 0; }
+.condition[open] { padding-bottom: .8rem; }
+.condition summary { cursor: pointer; font-weight: 600; padding: .8rem 0; }
+.condition summary:focus-visible { outline: 2px solid var(--accent); }
+.condition summary span { margin-left: .5rem; font-weight: normal; }
+.condition p { margin: 0 0 .6rem; }
+.condition table { table-layout: fixed; }
+.condition th, .condition td { white-space: normal; }
+.condition th:first-child { width: 29%; }
+.condition th:last-child { width: 35%; }
+.condition .stats-track { margin-top: .3rem; background: var(--bg); }
+.condition:last-child .stats-track span { background: var(--warn); }
+@media (max-width: 640px) {
+  .condition { padding-inline: .5rem; }
+  .condition table { font-size: .79rem; }
+  .condition th, .condition td { padding: .55rem .15rem; overflow-wrap: anywhere; }
+  .condition th:first-child { width: 26%; }
+  .condition th:nth-child(2) { width: 25%; }
+  .condition thead th { font-size: .73rem; }
+  .condition th:last-child { width: 28%; }
+}

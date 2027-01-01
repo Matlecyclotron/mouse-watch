@@ -150,6 +150,42 @@
     <div class="muted">Aucune période terminée ne réunit les présences sous surveillance, un journal complet et les repères solaires. Consultez le détail par caméra ci-dessous.</div>
     {% endif %}
   </section>
+  <section class="card card-pad stack conditions" aria-labelledby="conditions-title">
+    <h2 id="conditions-title">Météo et lune</h2>
+    <div class="small muted">Comparez les présences pour 100 heures surveillées. Les barres ont une échelle propre à chaque facteur. Une courte surveillance peut donner un taux élevé. Ces comparaisons ne démontrent pas de lien de cause à effet.</div>
+    <div class="condition-list">
+      {% for key, factor in data.conditions.items() %}
+      <details class="condition" {% if key in ("pluie", "lune") %}open{% endif %}>
+        <summary>{{ factor.title }} <span class="muted small">{{ hours(factor.seconds) }} h</span></summary>
+        {% if key == "lune" %}
+        <p class="small muted">Du coucher au lever du soleil, crépuscules compris. Le pourcentage indique la fraction éclairée de la Lune quand elle est au-dessus de l’horizon.</p>
+        {% endif %}
+        {% if factor.seconds %}
+        <table aria-label="{{ factor.title }}">
+          <thead><tr><th>Condition</th><th>Présences</th><th>Heures</th><th>Pour 100 h</th></tr></thead>
+          <tbody>{% for group in factor.groups %}
+          <tr>
+            <th scope="row">{{ group.label }}</th>
+            <td>{{ group.count if group.seconds else "—" }}</td>
+            <td>{{ hours(group.seconds) }}</td>
+            <td>{{ number(group.rate) }}
+              {% if group.rate is not none %}
+              <span class="stats-track" aria-hidden="true"><span style="width:{{ 100 * group.rate / factor.peak if factor.peak else 0 }}%"></span></span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}</tbody>
+        </table>
+        {% elif key == "lune" %}
+        <p class="muted">Aucune durée nocturne exploitable. Vérifiez la surveillance et les coordonnées du site.</p>
+        {% else %}
+        <p class="muted">Aucun relevé exploitable pendant la surveillance.</p>
+        {% endif %}
+      </details>
+      {% endfor %}
+    </div>
+    <div class="small muted">Chaque facteur utilise les heures dont le journal est complet et la condition connue, y compris les heures sans passage. Une présence hors surveillance exclut l’heure de la caméra concernée. Les temps des caméras sont cumulés.</div>
+  </section>
   <div class="stats-columns">
     <section class="card card-pad stack">
       <h2>Répartition des présences</h2>

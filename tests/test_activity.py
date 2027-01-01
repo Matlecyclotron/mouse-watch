@@ -219,6 +219,65 @@ class Dashboard(ActivityFixture):
         self.assertAlmostEqual(first["offset"] - last["offset"], sun["end"] - sun["begin"])
         self.assertEqual(dict(last["phases"])["nuit"], 1)
 
+    def test_conditions_meteo_et_releves_absents(self):
+        t = self.t
+        self.state(t, t + 7200)
+        self.event("a", t + 60, "souris")
+        self.event("b", t + 3600, "oiseau")
+        self.db.save_weather([(t, 5, 80, 14, 25, 15, 1, "test"),
+                              (t + 3600, None, 60, 0, 0, 5, 1, "test"),
+                              (t + 7200, None, None, 0.1, None, None, 1, "test")])
+        factors = self.stats.dashboard(t, t + 7200, "a", "souris")["conditions"]
+        dry, rain = factors["pluie"]["groups"]
+        self.assertEqual((dry["rate"], rain["rate"]), (100, 0))
+        self.assertEqual(factors["temperature"]["seconds"], 3600)
+        self.assertEqual(factors["humidite"]["seconds"], 7200)
+        for key, index in (("temperature", 2), ("humidite", 3), ("nuages", 1), ("vent", 2)):
+            self.assertEqual(factors[key]["groups"][index]["count"], 1)
+        self.assertIsNone(factors["temperature"]["groups"][0]["rate"])
+
+    def test_conditions_lune_et_frontieres(self):
+        t = self.t
+        self.state(t, t + 3600)
+        self.event("jour", t + 1, "oiseau")
+        self.event("crepuscule", t + 900, "souris")
+        self.event("nuit", t + 1800, "souris")
+        phases = [(t, t + 900, "jour", True), (t + 900, t + 1800, "soir", False),
+                  (t + 1800, t + 3600, "nuit", True)]
+        with patch("astro.phases", return_value=phases), patch("astro.moon_illumination", return_value=50):
+            moon = self.stats.dashboard(t, t + 3600, "a")["conditions"]["lune"]
+        self.assertEqual(moon["seconds"], 2700)
+        self.assertEqual([g["count"] for g in moon["groups"]], [1, 0, 0, 1, 0])
+        self.assertEqual(moon["groups"][0]["rate"], 400)
+        self.assertEqual(moon["groups"][3]["rate"], 200)
+
+    def test_conditions_interruption_et_cameras(self):
+        t = self.t
+        self.state(t, t + 1800)
+        self.state(t + 1800, t + 3600, "off")
+        self.state(t, t + 3600, camera="b")
+        self.db.save_weather([(t, 12, 50, 0, 10, 10, 1, "test")])
+        self.event("a", t + 1, "souris")
+        def group():
+            return self.stats.dashboard(t, t + 3600)["conditions"]["vent"]["groups"][1]
+        self.assertEqual(group()["rate"], 66.67)
+        self.event("hors", t + 2700, "souris")
+        self.assertEqual(group()["seconds"], 3600)
+        self.assertEqual(group()["count"], 0)
+
+    def test_conditions_journal_partiel_et_site_sans_position(self):
+        from dataclasses import replace
+        self.stats.sites = [replace(self.stats.site, lat=None, lon=None)]
+        t = self.t
+        self.state(t, t + 5400)
+        self.db.save_weather([(t + h, 5, 60, 0, 25, 5, 1, "test") for h in (0, 3600)])
+        data = self.stats.dashboard(t, t + 7200, "a")["conditions"]
+        self.assertEqual(data["vent"]["seconds"], 3600)
+        self.assertEqual(data["lune"]["seconds"], 0)
+        page = self.client().get("/statistiques?depuis=2026-01-02&jusqu=2026-01-02").text
+        self.assertIn("Aucune durée nocturne exploitable", page)
+        self.assertIn("Météo et lune", page)
+
     def test_segments_et_couverture(self):
         t = self.t
         self.state(t, t + 3600)
