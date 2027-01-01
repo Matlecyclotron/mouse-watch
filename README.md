@@ -60,8 +60,8 @@ Raspberry Pi + camera          Debian server                                   B
 ## Installing or upgrading (Debian 12 or 13)
 
 ```bash
-curl -L -o mouse-watch-6.9.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.9.0.tar.gz
-tar xzf mouse-watch-6.9.0.tar.gz && cd mouse-watch-6.9.0
+curl -L -o mouse-watch-6.10.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v6.10.0.tar.gz
+tar xzf mouse-watch-6.10.0.tar.gz && cd mouse-watch-6.10.0
 sudo ./install.sh            # or: sudo ./install.sh --sans-ia (without AI)
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -72,7 +72,7 @@ Git on the server, after `gh auth login`:
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v6.9.0
+cd mouse-watch && git checkout v6.10.0
 ```
 
 Then open `http://<server-address>:8080/`.
@@ -138,7 +138,7 @@ Excerpt:
 storage:
   nas_dir: /mnt/nas/cameras              # empty: local storage only
   local_dir: /var/lib/rtsp-web/pending   # buffer while the NAS is unreachable
-  keep_days: 0                           # 0 = never delete automatically
+  keep_days: 0                           # 0 = no general retention limit
 
 video:
   buffer_minutes: 30                     # continuous recording buffer
@@ -245,9 +245,7 @@ species: BioCLIP 2 does (next section).
   two others spread over its duration); an animal seen on any one of them
   is enough.
 - **Nothing seen**: the passage is tagged "false alarm (auto)" and hidden
-  from the Passages page (use the *Fausses alertes* filter to check). It
-  stays on the NAS. If the detector was wrong, tag the passage yourself:
-  your tags are never changed by the analysis.
+  from the Passages page (use the *Fausses alertes* filter to check).
 - **Person or vehicle**: handled the same way by default, so pictures of
   passers-by are not kept in view.
 - **Animal**: the kept photo becomes the frame where the animal is best
@@ -267,6 +265,16 @@ Settings, in the `ai` section of `config.yaml`:
 | `threads` | CPU cores used | 2 |
 | `on_empty` | nothing seen: `hide` (false alarm), `delete` or `keep` | `hide` |
 | `on_person` | person or vehicle: `hide`, `delete` or `keep` | `hide` |
+
+**False alarm clips.** Confirming a manual false alarm immediately schedules
+permanent deletion of the clips for all affected segments. In `hide` mode,
+you have seven days from the automatic classification to review the video.
+The viewer shows the deadline. Assign a species or choose *Non marqué*
+before then to cancel deletion. Photos, thumbnails and metadata follow
+the general `storage.keep_days` policy. Clip removal applies even with
+`keep_days: 0`. Cleanup resumes when the NAS comes back online. Existing
+false alarms are left untouched on upgrade. The AI `delete` option still
+removes all files immediately after analysis.
 
 **Passages recorded before sorting.** The *Analyser les passages anciens*
 (analyse older passages) button, in the *Tri automatique* card of the

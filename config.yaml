@@ -21,7 +21,7 @@ mediamtx:
 storage:
   nas_dir: /mnt/nas/cameras              # partage du NAS monté par autofs ; vide = stockage local seul
   local_dir: /var/lib/rtsp-web/pending   # tampon local si le NAS ne répond pas
-  keep_days: 0                           # effacement automatique après N jours ; 0 = jamais
+  keep_days: 0                           # durée générale en jours (0 = illimitée), hors vidéos des fausses alertes
                                          # (les passages effacés restent comptés dans les données)
 
 # Extraits vidéo des passages (version 4). MediaMTX enregistre le flux en

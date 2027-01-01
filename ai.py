@@ -609,7 +609,7 @@ class Analyzer(threading.Thread):
             action = "hide"                    # reprise : jamais de suppression
         user_tagged = event["tag"] and event["tag_source"] == "user"
         if action in ("hide", "delete") and not user_tagged:
-            self.storage.set_tag(eid, "false", source="ai")
+            self.storage.set_tag(eid, "false", source="ai", backfill=job.get("backfill", False))
         if label == "animal" and (verdict.get("species") or verdict.get("species_failed")):
             self._apply_species(self.storage.get_event(eid), verdict.get("species"))
         self.storage.set_ai_result(eid, "done", label, verdict["conf"], verdict["detections"])

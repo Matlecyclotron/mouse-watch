@@ -241,15 +241,28 @@
     }
   }
 
+  function confirmFalseAlarm(count) {
+    return confirm(`Classer ${plural(count, "passage")} en fausse alerte ?\n` +
+      "Les vidéos des passages marqués, y compris les segments associés, seront supprimées définitivement. Les photos seront conservées.");
+  }
+
+  function applyUserTag(ev, tag) {
+    ev.tag = tag;
+    ev.tag_source = tag ? "user" : "";
+    ev.clip_due = null;
+    if (tag === "false") ev.clip_state = "none";
+  }
+
   async function tagSelection(choice) {
     const ids = [...selected];
+    if (choice === "false" && !confirmFalseAlarm(ids.length)) return;
     const tag = choice === "none" ? "" : choice;
     busy(true);
     status.textContent = "Marquage en cours…";
     try {
       const res = await RW.api("/api/events/tag", { method: "POST", body: { ids, tag } });
       const done = new Set(res.tagged);
-      events.forEach(e => { if (done.has(e.id)) { e.tag = tag; e.tag_source = tag ? "user" : ""; } });
+      events.forEach(e => { if (done.has(e.id)) applyUserTag(e, tag); });
       // Avec un filtre de marquage actif, les passages qui n'y répondent plus disparaissent
       events = events.filter(matchesFilter);
       status.textContent = `${plural(res.tagged.length, "passage")} marqué${res.tagged.length > 1 ? "s" : ""} « ${(names[tag] || tag).toLowerCase()} ».`;
@@ -310,6 +323,16 @@
     switcher.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.show === which)));
   }
 
+  function showInfo(ev) {
+    const clipNote = ev.clip_state === "ok" && ev.clip_due
+      ? " · suppression vidéo prévue le " + new Date(ev.clip_due * 1000).toLocaleString("fr-FR")
+      : { pending: " · extrait vidéo en préparation", failed: " · vidéo indisponible" }[ev.clip_state] || "";
+    document.getElementById("viewer-info").textContent =
+      `Durée ${RW.fmtNumber(ev.duration)} s · taille ${RW.fmtNumber(ev.size)} % de l'image` +
+      (ev.continues ? ` · suite du passage de ${ev.continues_start ? RW.fmtTime(ev.continues_start) : "—"}` : "") +
+      clipNote + (ev.location === "pending" ? " · en attente de copie sur le NAS" : "");
+  }
+
   function open(ev) {
     current = ev;
     const d = new Date(ev.start * 1000);
@@ -324,13 +347,9 @@
     document.getElementById("viewer-dl-clip-item").hidden = !hasClip;
     document.getElementById("viewer-download-clip").href = `/api/events/${ev.id}/clip?download=1`;
     document.getElementById("viewer-dl-photo-info").textContent = "JPEG";
-    const clipNote = { pending: " · extrait vidéo en préparation", failed: " · vidéo indisponible" }[ev.clip_state] || "";
     document.getElementById("viewer-title").textContent =
       `${ev.camera_name} · ${d.toLocaleDateString("fr-FR", { day: "numeric", month: "long" })} à ${RW.fmtTime(ev.start)}`;
-    document.getElementById("viewer-info").textContent =
-      `Durée ${RW.fmtNumber(ev.duration)} s · taille ${RW.fmtNumber(ev.size)} % de l'image` +
-      (ev.continues ? ` · suite du passage de ${ev.continues_start ? RW.fmtTime(ev.continues_start) : "—"}` : "") +
-      clipNote + (ev.location === "pending" ? " · en attente de copie sur le NAS" : "");
+    showInfo(ev);
     showAi(ev);
     document.getElementById("viewer-download").href = `/api/events/${ev.id}/photo?download=1`;
     showTag();
@@ -492,15 +511,20 @@
   };
 
   async function setTag(tag) {
-    if (!current) return;
+    if (!current || (tag === "false" && !confirmFalseAlarm(1))) return;
+    const target = current;
     try {
-      const res = await RW.api(`/api/events/${current.id}/tag`, { method: "PUT", body: { tag } });
+      const res = await RW.api(`/api/events/${target.id}/tag`, { method: "PUT", body: { tag } });
       // Le marquage s'étend aux autres morceaux de la même présence
-      const done = new Set(res.tagged || [current.id]);
-      for (const e of [current, ...events]) {
-        if (done.has(e.id)) { e.tag = tag; e.tag_source = tag ? "user" : ""; }
+      const done = new Set(res.tagged || [target.id]);
+      for (const e of [target, ...events]) {
+        if (done.has(e.id)) applyUserTag(e, tag);
       }
-      showTag();
+      if (current && done.has(current.id) && dialog.open && tag === "false") open(current);
+      else {
+        showTag();
+        if (current) showInfo(current);
+      }
       render();
     } catch (err) {
       alert(`Marquage impossible : ${err.message}`);
@@ -717,7 +741,7 @@
       note.textContent = `Tri automatique indisponible : ${st.ai.error}`;
       note.hidden = false;
     } else if (st.ai.enabled) {
-      note.textContent = "Les passages où le détecteur automatique ne voit aucun animal sont classés « fausse alerte » (auto) et masqués ; choisissez « Fausses alertes » dans « Marquage » pour les vérifier.";
+      note.textContent = "Le tri automatique masque les fausses alertes. Dans « Marquage », choisissez « Fausses alertes » pour vérifier les vidéos avant leur suppression au bout de sept jours.";
       note.hidden = st.ai.on_empty !== "hide";
     }
   }).catch(() => {});
