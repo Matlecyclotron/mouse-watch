@@ -58,8 +58,8 @@ Raspberry Pi + caméra          Serveur Debian                                  
 ## Installation ou mise à jour (Debian 12 ou 13)
 
 ```bash
-curl -L -o mouse-watch-7.0.1.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v7.0.1.tar.gz
-tar xzf mouse-watch-7.0.1.tar.gz && cd mouse-watch-7.0.1
+curl -L -o mouse-watch-7.1.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v7.1.0.tar.gz
+tar xzf mouse-watch-7.1.0.tar.gz && cd mouse-watch-7.1.0
 sudo ./install.sh            # ou : sudo ./install.sh --sans-ia
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -70,7 +70,7 @@ passez par Git sur le serveur, après `gh auth login` :
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v7.0.1
+cd mouse-watch && git checkout v7.1.0
 ```
 
 Ouvrez ensuite `http://<adresse-du-serveur>:8080/`.
@@ -357,6 +357,15 @@ passage par jour ou nuit. Le taux global utilise la somme des heures réellement
 surveillées par les caméras sélectionnées. Un tiret indique un taux indisponible
 si la couverture est incomplète, la durée nulle ou une présence hors surveillance.
 Les relevés historiques sont approximatifs.
+
+Le graphique **Activité** affiche le taux pour 100 heures ou le nombre
+de présences par jour ou nuit. Touchez une barre ou utilisez les flèches
+du clavier pour lire les valeurs. Une croix indique une donnée indisponible.
+La courbe orange commence après sept périodes consécutives terminées avec
+un taux calculable dans la sélection. Elle montre le nombre moyen de
+présences ou le taux calculé sur les présences et les heures cumulées
+de ces sept périodes. Une lacune interrompt la courbe. Le graphique
+fonctionne sans connexion Internet.
 
 ## Données d'activité
 

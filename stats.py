@@ -582,7 +582,8 @@ class Stats(threading.Thread):
         _, events = self.export_events(since, end, camera, species)
         events = [ev for ev in events if ev["camera"] in cameras]
         timelines = {cid: activity.Timeline(self.storage, cid, since, end) for cid in cameras}
-        rows = self.units(since, end, camera, species, events, timelines)
+        samples = []
+        rows = self.units(since, end, camera, species, events, timelines, samples=samples)
         names = self._species_names()
         counts = Counter(ev["tag"] for ev in events)
         labels = [(names.get(k, k), n) for k, n in counts.most_common()]
@@ -603,12 +604,13 @@ class Stats(threading.Thread):
                                 rate=None if cid in outside else
                                 activity.rate(by_camera[cid], seconds, quality)))
         return dict(count=len(events), labels=labels, cameras=summary, rows=rows,
+                    series=activity.daily_series(samples),
                     historical=historical, seconds=total if any(
                         c["seconds"] is not None for c in summary) else None,
                     rate=activity.rate(len(events), total, "complète") if reliable else None)
 
     def units(self, since=None, until=None, camera=None, species=None, events=None,
-              timelines=None) -> list:
+              timelines=None, *, samples=None) -> list:
         """Une ligne par jour (ou par nuit) et par caméra."""
         if events is None:
             _, events = self.export_events(since, until, camera, species)
@@ -644,11 +646,15 @@ class Stats(threading.Thread):
                 evs = by_unit.get((site.id, start, cid), [])
                 times = [e["start"] for e in evs]
                 observed, coverage = timelines[cid].coverage(a, b)
+                covered = all(ts in timelines[cid].observed for ts in times)
+                if samples is not None:
+                    # Inclure les lacunes du journal pour interrompre la courbe.
+                    samples.append((start.date(), len(times), observed, coverage, covered,
+                                    last >= nxt.timestamp()))
                 if not times and observed is None:
                     continue                      # ni passage ni observation : non listé
                 hours = observed / 3600 if observed is not None else None
                 rate = None
-                covered = all(ts in timelines[cid].observed for ts in times)
                 if covered and hours and hours >= MIN_OBSERVATION_H and coverage != "partielle":
                     rate = _round(len(times) / hours, 2)
                 counts = {}

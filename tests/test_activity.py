@@ -80,6 +80,54 @@ class Dashboard(ActivityFixture):
         self.assertEqual(data["rate"], 33.33)
         self.assertEqual(sum(r["passages"] for r in data["rows"]), data["count"])
 
+    def test_tendance_ponderee(self):
+        day = 86400
+        # Six jours entiers, puis une seule heure suivie de 23 h d'arrêt.
+        self.state(self.t, self.t + 6 * day + 3600)
+        self.state(self.t + 6 * day + 3600, self.t + 7 * day, "off")
+        self.event("unique", self.t + 6 * day + 5, "souris")
+        points = self.stats.dashboard(self.t, self.t + 7 * day, "a")["series"]
+        self.assertEqual(len(points), 7)
+        self.assertTrue(all(p["trend"] is None for p in points[:6]))
+        self.assertEqual(points[0]["rate"], 0)
+        self.assertEqual(points[-1]["rate"], 100)
+        self.assertEqual(points[-1]["trend"], round(100 / 145, 2))
+        self.assertEqual(points[-1]["mean"], round(1 / 7, 2))
+
+    def test_interruption_et_reprise_de_la_tendance(self):
+        day = 86400
+        self.state(self.t, self.t + 7 * day)
+        self.state(self.t + 8 * day, self.t + 16 * day)
+        points = self.stats.dashboard(self.t, self.t + 15.5 * day, "a")["series"]
+        self.assertEqual(points[6]["trend"], 0)
+        self.assertIsNone(points[7]["count"])
+        self.assertTrue(all(p["trend"] is None for p in points[7:14]))
+        self.assertEqual(points[14]["trend"], 0)
+        self.assertFalse(points[-1]["finished"])
+        self.assertIsNone(points[-1]["trend"])
+
+    def test_serie_filtree_et_cameras(self):
+        period = self.populate(8)
+        points = self.stats.dashboard(**period, species="souris")["series"]
+        self.assertEqual(points[-1]["seconds"], 48 * 3600)
+        self.assertEqual(points[-1]["mean"], 16)
+        self.assertEqual(points[-1]["trend"], 33.33)
+        self.db.tag_by_user("0", "false")
+        points = self.stats.dashboard(**period, camera="a", species="souris")["series"]
+        self.assertEqual(points[0]["count"], 7)
+        self.assertEqual(points[-1]["mean"], 8)
+
+    def test_serie_nuit_heure_ete(self):
+        self.stats.period = "night"
+        a = self.stats.boundary(dt.date(2026, 3, 28), 12)
+        b = self.stats.boundary(dt.date(2026, 3, 29), 12)
+        self.state(a, b)
+        self.event("apres_minuit", a + 13 * 3600, "souris")
+        point, = self.stats.dashboard(a, b, "a")["series"]
+        self.assertEqual(point["date"], "2026-03-28")
+        self.assertEqual(point["seconds"], 23 * 3600)
+        self.assertEqual(point["rate"], round(100 / 23, 2))
+
     def test_segments_et_couverture(self):
         t = self.t
         self.state(t, t + 3600)
@@ -101,6 +149,9 @@ class Dashboard(ActivityFixture):
         url = "/statistiques?depuis=2026-01-02&jusqu=2026-01-02&camera=a&retenus=souris"
         page = self.client().get(url).get_data(as_text=True)
         self.assertIn("Détail par nuit", page)
+        self.assertIn("Activité par nuit", page)
+        self.assertIn("Moyenne sur 7 nuits", page)
+        self.assertIn("statistiques.js", page)
         self.assertIn("Présences<strong>1</strong>", page)
         self.assertIn("Heures surveillées<strong>24,00</strong>", page)
         self.assertIn("camera=a&amp;retenus=souris", page)

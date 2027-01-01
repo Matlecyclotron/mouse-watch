@@ -60,8 +60,8 @@ Raspberry Pi + camera          Debian server                                   B
 ## Installing or upgrading (Debian 12 or 13)
 
 ```bash
-curl -L -o mouse-watch-7.0.1.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v7.0.1.tar.gz
-tar xzf mouse-watch-7.0.1.tar.gz && cd mouse-watch-7.0.1
+curl -L -o mouse-watch-7.1.0.tar.gz https://github.com/Matlecyclotron/mouse-watch/archive/refs/tags/v7.1.0.tar.gz
+tar xzf mouse-watch-7.1.0.tar.gz && cd mouse-watch-7.1.0
 sudo ./install.sh            # or: sudo ./install.sh --sans-ia (without AI)
 sudo nano /etc/rtsp-web/config.yaml
 sudo systemctl restart rtsp-web
@@ -72,7 +72,7 @@ Git on the server, after `gh auth login`:
 
 ```bash
 git clone https://github.com/Matlecyclotron/mouse-watch.git
-cd mouse-watch && git checkout v7.0.1
+cd mouse-watch && git checkout v7.1.0
 ```
 
 Then open `http://<server-address>:8080/`.
@@ -347,6 +347,14 @@ It compares cameras and shows the first and last visit per day or night.
 The overall rate uses the sum of monitored hours across selected cameras.
 A dash indicates an unavailable rate when coverage is incomplete, monitoring
 time is zero or a visit starts outside monitoring. Historical times are estimates.
+
+The **Activité** chart shows visits per 100 monitored hours or visit counts
+by day or night. Tap a bar or use the arrow keys to inspect a date.
+A cross marks an unavailable value. The orange line starts after seven
+consecutive completed periods with valid rates in the selection. It shows
+the mean visit count or the rate based on total visits and monitored hours
+over those seven periods. Gaps interrupt the line. The chart works without
+an internet connection.
 
 ## Activity data
 

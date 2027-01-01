@@ -21,6 +21,35 @@ def rate(count, seconds, quality):
     return None
 
 
+def daily_series(samples):
+    """Regrouper les caméras et sites par date locale avant tout arrondi."""
+    days = defaultdict(list)
+    for date, count, seconds, quality, covered, finished in samples:
+        days[date].append((count, seconds, quality, covered, finished))
+
+    series = []
+    for date, parts in sorted(days.items()):
+        count = sum(n for n, *_ in parts)
+        seconds = sum(s or 0 for _, s, *_ in parts)
+        reliable = all(q in ("complète", "historique") and covered
+                       for _, _, q, covered, _ in parts)
+        finished = all(part[-1] for part in parts)
+        point = dict(date=date.isoformat(), count=count if count or seconds else None,
+                     seconds=seconds if any(p[1] is not None for p in parts) else None,
+                     rate=rate(count, seconds, "complète") if reliable else None,
+                     historical=any(p[2] == "historique" for p in parts),
+                     finished=finished, mean=None, trend=None)
+        series.append(point)
+        # Sept dates civiles consécutives, même lors d'un changement d'heure.
+        window = series[-7:]
+        if (len(window) == 7 and window[0]["date"] == (date - dt.timedelta(days=6)).isoformat()
+                and all(p["finished"] and p["rate"] is not None for p in window)):
+            visits = sum(p["count"] for p in window)
+            point["mean"] = round(visits / 7, 2)
+            point["trend"] = rate(visits, sum(p["seconds"] for p in window), "complète")
+    return series
+
+
 class Intervals:
     """Union triée des intervalles pour éviter les doubles comptes et les parcours répétés."""
     def __init__(self, rows):

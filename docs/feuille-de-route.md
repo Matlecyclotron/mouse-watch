@@ -448,11 +448,22 @@ des données absentes ou partielles et du rattachement à la nuit précédente.
 La page Statistiques regroupe les exports ODS et CSV. La page Passages
 reste dédiée à la consultation, au marquage et au téléchargement des médias.
 
+## Version 7.1 (en développement) — Graphique d’activité
+
+Les barres présentent les présences ou le taux pour 100 heures par jour
+ou nuit civile. La courbe utilise les sept dernières périodes consécutives
+terminées dans la sélection, avec un taux calculable pour chacune.
+Le taux glissant est pondéré par le temps surveillé. Les filtres de la page
+s’appliquent aux deux séries. Le graphique SVG est tracé localement.
+
+**Essais locaux.** Contrôle sur deux caméras, durées inégales, absence de
+surveillance, correction d’espèce et nuit de 23 heures. Vérification du
+graphique dans Chromium sur données simulées en largeur téléphone et ordinateur.
+
 ## Suite prévue pour la version 7
 
 Les évolutions envisagées comprennent
 
-- le nombre de passages par jour (ou par nuit) et par espèce, rapporté aux heures d'observation, avec une moyenne glissante sur sept jours pour la tendance ;
 - un actogramme, graphique classique de l'étude des rythmes animaux : une ligne par jour, un point par passage selon son heure, avec les courbes du lever et du coucher du soleil, filtrable par espèce ;
 - l'heure du premier et du dernier passage de chaque jour, rapportée au lever et au coucher du soleil ;
 - des comparaisons simples : jours avec ou sans pluie, activité selon la température, la couverture nuageuse et, pour les espèces nocturnes, l'éclairement de la lune.
@@ -511,6 +522,7 @@ La qualité de la détection dépend autant de l'installation que du logiciel ; 
 | Visionneuse et commandes de marquage | Version 6.5 (livrée) | Faible | Version 6.4 |
 | Journal de surveillance, synthèses horaires et solaires, exports | Versions 6.6 à 6.9 (livrées) | Moyenne | Version 6.5 |
 | Conservation des vidéos de fausses alertes | Version 6.10 (intégrée à la 7.0) | Faible | Version 6.9 |
+| Graphique d’activité et tendance sur sept périodes | Version 7.1 (en développement) | Moyenne | Version 7.0 |
 | Tableau de bord Statistiques | Version 7.0 (livrée) | Moyenne | Versions 5 et 6, quelques semaines de données |
 | Historique daté des sites (déplacement de la caméra) | Plus tard | Moyenne | Version 5.2 |
 | Commande de l'éclairage par le Pi | Plus tard | Faible | Relais ou transistor sur le Pi |

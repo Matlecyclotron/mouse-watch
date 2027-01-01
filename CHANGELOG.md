@@ -1,5 +1,13 @@
 # Historique des versions
 
+## 7.1.0 — En développement
+
+- Graphique d’activité par jour ou nuit civile dans Statistiques, avec
+  choix du nombre de présences ou du taux pour 100 heures surveillées.
+- Moyenne glissante sur sept périodes terminées. Le taux utilise les heures
+  cumulées des caméras sélectionnées. Une lacune interrompt la courbe.
+- Lecture des valeurs au clavier, à la souris ou au toucher.
+
 ## 7.0.1 — En préparation
 
 - Les exports ODS et CSV sont regroupés dans Statistiques. La page Passages
